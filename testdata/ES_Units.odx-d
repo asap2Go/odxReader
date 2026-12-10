@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test data of calibrationReader: a made-up ECU. Shared data: units and data objects that the other layers link to. -->
+<ODX MODEL-VERSION="2.2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="odx.xsd">
+  <DIAG-LAYER-CONTAINER ID="DLC_ES_Units">
+    <SHORT-NAME>ES_Units</SHORT-NAME>
+    <LONG-NAME>Shared units and data objects</LONG-NAME>
+    <ECU-SHARED-DATAS>
+      <ECU-SHARED-DATA ID="ES_Units">
+        <SHORT-NAME>ES_Units</SHORT-NAME>
+        <LONG-NAME>Shared units and data objects</LONG-NAME>
+        <DIAG-DATA-DICTIONARY-SPEC>
+          <DATA-OBJECT-PROPS>
+            <DATA-OBJECT-PROP ID="DOP_Rpm">
+              <SHORT-NAME>DOP_Rpm</SHORT-NAME>
+              <LONG-NAME>Engine speed</LONG-NAME>
+              <COMPU-METHOD>
+                <CATEGORY>LINEAR</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <COMPU-RATIONAL-COEFFS>
+                        <COMPU-NUMERATOR><V>0</V><V>0.25</V></COMPU-NUMERATOR>
+                        <COMPU-DENOMINATOR><V>1</V></COMPU-DENOMINATOR>
+                      </COMPU-RATIONAL-COEFFS>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE"><BIT-LENGTH>16</BIT-LENGTH></DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_FLOAT32"><PRECISION>2</PRECISION></PHYSICAL-TYPE>
+              <UNIT-REF ID-REF="U_rpm"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="DOP_Temp">
+              <SHORT-NAME>DOP_Temp</SHORT-NAME>
+              <LONG-NAME>Temperature</LONG-NAME>
+              <DESC><p>One degree per step,</p><p>starting at 40 below zero.</p></DESC>
+              <COMPU-METHOD>
+                <CATEGORY>LINEAR</CATEGORY>
+                <COMPU-INTERNAL-TO-PHYS>
+                  <COMPU-SCALES>
+                    <COMPU-SCALE>
+                      <COMPU-RATIONAL-COEFFS>
+                        <COMPU-NUMERATOR><V>-40</V><V>1</V></COMPU-NUMERATOR>
+                      </COMPU-RATIONAL-COEFFS>
+                    </COMPU-SCALE>
+                  </COMPU-SCALES>
+                </COMPU-INTERNAL-TO-PHYS>
+              </COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE"><BIT-LENGTH>8</BIT-LENGTH></DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_INT32"/>
+              <UNIT-REF ID-REF="U_degC"/>
+            </DATA-OBJECT-PROP>
+            <DATA-OBJECT-PROP ID="DOP_Unused">
+              <SHORT-NAME>DOP_Unused</SHORT-NAME>
+              <COMPU-METHOD><CATEGORY>IDENTICAL</CATEGORY></COMPU-METHOD>
+              <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE"><BIT-LENGTH>8</BIT-LENGTH></DIAG-CODED-TYPE>
+              <PHYSICAL-TYPE BASE-DATA-TYPE="A_UINT32"/>
+            </DATA-OBJECT-PROP>
+          </DATA-OBJECT-PROPS>
+          <UNIT-SPEC>
+            <UNITS>
+              <UNIT ID="U_rpm">
+                <SHORT-NAME>U_rpm</SHORT-NAME>
+                <DISPLAY-NAME>1/min</DISPLAY-NAME>
+              </UNIT>
+              <UNIT ID="U_degC">
+                <SHORT-NAME>U_degC</SHORT-NAME>
+                <DISPLAY-NAME>°C</DISPLAY-NAME>
+              </UNIT>
+            </UNITS>
+          </UNIT-SPEC>
+        </DIAG-DATA-DICTIONARY-SPEC>
+        <DIAG-COMMS>
+          <DIAG-SERVICE ID="DS_SharedInfo" SEMANTIC="IDENTIFICATION">
+            <SHORT-NAME>SharedInfo</SHORT-NAME>
+            <REQUEST-REF ID-REF="RQ_SharedInfo"/>
+          </DIAG-SERVICE>
+        </DIAG-COMMS>
+        <REQUESTS>
+          <REQUEST ID="RQ_SharedInfo">
+            <SHORT-NAME>RQ_SharedInfo</SHORT-NAME>
+            <PARAMS>
+              <PARAM SEMANTIC="SERVICE-ID" xsi:type="CODED-CONST">
+                <SHORT-NAME>SID</SHORT-NAME>
+                <BYTE-POSITION>0</BYTE-POSITION>
+                <CODED-VALUE>26</CODED-VALUE>
+                <DIAG-CODED-TYPE BASE-DATA-TYPE="A_UINT32" xsi:type="STANDARD-LENGTH-TYPE"><BIT-LENGTH>8</BIT-LENGTH></DIAG-CODED-TYPE>
+              </PARAM>
+            </PARAMS>
+          </REQUEST>
+        </REQUESTS>
+      </ECU-SHARED-DATA>
+    </ECU-SHARED-DATAS>
+  </DIAG-LAYER-CONTAINER>
+</ODX>

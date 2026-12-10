@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test data of odxReader: what can be programmed into a made-up ECU. Three kinds of flash
+     data (binary, Intel HEX, S-records in a file of its own), with and without filters and
+     segments. The layers it is for are in BV_Flash.odx-d. -->
+<ODX MODEL-VERSION="2.2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="odx.xsd">
+  <FLASH ID="FL_Demo">
+    <SHORT-NAME>FL_Demo</SHORT-NAME>
+    <LONG-NAME>Flash data of the demo ECU</LONG-NAME>
+    <ECU-MEMS>
+      <ECU-MEM ID="EM_Demo">
+        <SHORT-NAME>EM_Demo</SHORT-NAME>
+        <LONG-NAME>Memory of the demo ECU</LONG-NAME>
+        <MEM>
+          <SESSIONS>
+            <SESSION ID="S_Full">
+              <SHORT-NAME>S_Full</SHORT-NAME>
+              <LONG-NAME>Driver, code and calibration data</LONG-NAME>
+              <EXPECTED-IDENTS>
+                <EXPECTED-IDENT ID="EI_Hardware">
+                  <SHORT-NAME>HardwareVersion</SHORT-NAME>
+                  <LONG-NAME>Hardware the code runs on</LONG-NAME>
+                  <IDENT-VALUES>
+                    <IDENT-VALUE TYPE="A_ASCIISTRING">H1</IDENT-VALUE>
+                    <IDENT-VALUE TYPE="A_ASCIISTRING">H2</IDENT-VALUE>
+                  </IDENT-VALUES>
+                </EXPECTED-IDENT>
+              </EXPECTED-IDENTS>
+              <CHECKSUMS>
+                <CHECKSUM ID="CS_Code">
+                  <SHORT-NAME>CS_Code</SHORT-NAME>
+                  <FILLBYTE>FF</FILLBYTE>
+                  <SOURCE-START-ADDRESS>08000000</SOURCE-START-ADDRESS>
+                  <CHECKSUM-ALG>CRC32</CHECKSUM-ALG>
+                  <SOURCE-END-ADDRESS>0800001F</SOURCE-END-ADDRESS>
+                  <CHECKSUM-RESULT TYPE="A_BYTEFIELD">A10E8695</CHECKSUM-RESULT>
+                </CHECKSUM>
+                <CHECKSUM ID="CS_Data">
+                  <SHORT-NAME>CS_Data</SHORT-NAME>
+                  <SOURCE-START-ADDRESS>08008000</SOURCE-START-ADDRESS>
+                  <CHECKSUM-ALG>SUM16</CHECKSUM-ALG>
+                  <UNCOMPRESSED-SIZE>32</UNCOMPRESSED-SIZE>
+                  <CHECKSUM-RESULT TYPE="A_UINT32">3024</CHECKSUM-RESULT>
+                </CHECKSUM>
+              </CHECKSUMS>
+              <SECURITYS>
+                <SECURITY>
+                  <SECURITY-METHOD TYPE="A_ASCIISTRING">DemoSign</SECURITY-METHOD>
+                  <FW-SIGNATURE TYPE="A_BYTEFIELD">0A0B0C0D</FW-SIGNATURE>
+                </SECURITY>
+              </SECURITYS>
+              <DATABLOCK-REFS>
+                <DATABLOCK-REF ID-REF="DB_Driver"/>
+                <DATABLOCK-REF ID-REF="DB_Code"/>
+                <DATABLOCK-REF ID-REF="DB_Data"/>
+              </DATABLOCK-REFS>
+            </SESSION>
+            <SESSION ID="S_Data">
+              <SHORT-NAME>S_Data</SHORT-NAME>
+              <LONG-NAME>Calibration data only</LONG-NAME>
+              <DATABLOCK-REFS>
+                <DATABLOCK-REF ID-REF="DB_Data"/>
+              </DATABLOCK-REFS>
+            </SESSION>
+            <SESSION ID="S_Patch">
+              <SHORT-NAME>S_Patch</SHORT-NAME>
+              <LONG-NAME>A patch that is made shortly before programming</LONG-NAME>
+              <DATABLOCK-REFS>
+                <DATABLOCK-REF ID-REF="DB_Patch"/>
+              </DATABLOCK-REFS>
+            </SESSION>
+          </SESSIONS>
+          <DATABLOCKS>
+            <DATABLOCK ID="DB_Driver" TYPE="BOOT">
+              <SHORT-NAME>DB_Driver</SHORT-NAME>
+              <LONG-NAME>Flash driver, loaded into the RAM</LONG-NAME>
+              <FLASHDATA-REF ID-REF="FD_Driver"/>
+              <SEGMENTS>
+                <SEGMENT ID="SEG_Driver">
+                  <SHORT-NAME>SEG_Driver</SHORT-NAME>
+                  <SOURCE-START-ADDRESS>20000000</SOURCE-START-ADDRESS>
+                  <COMPRESSED-SIZE>16</COMPRESSED-SIZE>
+                  <UNCOMPRESSED-SIZE>24</UNCOMPRESSED-SIZE>
+                  <ENCRYPT-COMPRESS-METHOD TYPE="A_BYTEFIELD">10</ENCRYPT-COMPRESS-METHOD>
+                </SEGMENT>
+              </SEGMENTS>
+            </DATABLOCK>
+            <DATABLOCK ID="DB_Code" TYPE="CODE">
+              <SHORT-NAME>DB_Code</SHORT-NAME>
+              <LONG-NAME>Program code</LONG-NAME>
+              <LOGICAL-BLOCK-INDEX>01</LOGICAL-BLOCK-INDEX>
+              <FLASHDATA-REF ID-REF="FD_Code"/>
+              <FILTERS>
+                <FILTER xsi:type="ADDRDEF-FILTER">
+                  <FILTER-START>08000000</FILTER-START>
+                  <FILTER-END>0800001F</FILTER-END>
+                </FILTER>
+                <FILTER xsi:type="SIZEDEF-FILTER">
+                  <FILTER-START>08000102</FILTER-START>
+                  <FILTER-SIZE>4</FILTER-SIZE>
+                </FILTER>
+              </FILTERS>
+            </DATABLOCK>
+            <DATABLOCK ID="DB_Data" TYPE="DATA">
+              <SHORT-NAME>DB_Data</SHORT-NAME>
+              <LONG-NAME>Calibration data</LONG-NAME>
+              <LOGICAL-BLOCK-INDEX>02</LOGICAL-BLOCK-INDEX>
+              <FLASHDATA-REF ID-REF="FD_Data"/>
+              <SEGMENTS>
+                <SEGMENT ID="SEG_Cal_B">
+                  <SHORT-NAME>SEG_Cal_B</SHORT-NAME>
+                  <SOURCE-START-ADDRESS>08008010</SOURCE-START-ADDRESS>
+                  <SOURCE-END-ADDRESS>0800801F</SOURCE-END-ADDRESS>
+                </SEGMENT>
+                <SEGMENT ID="SEG_Cal_A">
+                  <SHORT-NAME>SEG_Cal_A</SHORT-NAME>
+                  <SOURCE-START-ADDRESS>08008000</SOURCE-START-ADDRESS>
+                  <UNCOMPRESSED-SIZE>8</UNCOMPRESSED-SIZE>
+                </SEGMENT>
+              </SEGMENTS>
+              <TARGET-ADDR-OFFSET xsi:type="NEG-OFFSET">
+                <NEGATIVE-OFFSET>08000000</NEGATIVE-OFFSET>
+              </TARGET-ADDR-OFFSET>
+              <OWN-IDENTS>
+                <OWN-IDENT ID="OI_Data">
+                  <SHORT-NAME>DataVersion</SHORT-NAME>
+                  <IDENT-VALUE TYPE="A_UINT32">7</IDENT-VALUE>
+                </OWN-IDENT>
+              </OWN-IDENTS>
+              <SECURITYS>
+                <SECURITY>
+                  <FW-CHECKSUM TYPE="A_UINT32">3024</FW-CHECKSUM>
+                  <VALIDITY-FOR TYPE="A_ASCIISTRING">Demo ECU</VALIDITY-FOR>
+                </SECURITY>
+              </SECURITYS>
+            </DATABLOCK>
+            <DATABLOCK ID="DB_Patch" TYPE="DATA">
+              <SHORT-NAME>DB_Patch</SHORT-NAME>
+              <LONG-NAME>Patch</LONG-NAME>
+              <FLASHDATA-REF ID-REF="FD_Patch"/>
+              <FILTERS>
+                <FILTER xsi:type="SIZEDEF-FILTER">
+                  <FILTER-START>04</FILTER-START>
+                  <FILTER-SIZE>4</FILTER-SIZE>
+                </FILTER>
+                <FILTER xsi:type="ADDRDEF-FILTER">
+                  <FILTER-START>00</FILTER-START>
+                  <FILTER-END>01</FILTER-END>
+                </FILTER>
+              </FILTERS>
+              <TARGET-ADDR-OFFSET xsi:type="POS-OFFSET">
+                <POSITIVE-OFFSET>08009000</POSITIVE-OFFSET>
+              </TARGET-ADDR-OFFSET>
+            </DATABLOCK>
+          </DATABLOCKS>
+          <FLASHDATAS>
+            <FLASHDATA ID="FD_Driver" xsi:type="INTERN-FLASHDATA">
+              <SHORT-NAME>FD_Driver</SHORT-NAME>
+              <DATAFORMAT SELECTION="BINARY"/>
+              <DATA>
+            4041424344454647
+            48494A4B4C4D4E4F
+              </DATA>
+            </FLASHDATA>
+            <FLASHDATA ID="FD_Code" xsi:type="INTERN-FLASHDATA">
+              <SHORT-NAME>FD_Code</SHORT-NAME>
+              <SIZE-LENGTH>4</SIZE-LENGTH>
+              <ADDRESS-LENGTH>4</ADDRESS-LENGTH>
+              <DATAFORMAT SELECTION="INTEL-HEX"/>
+              <ENCRYPT-COMPRESS-METHOD TYPE="A_UINT32">0</ENCRYPT-COMPRESS-METHOD>
+              <DATA>
+            :020000040800F2
+            :10001000737A81888F969DA4ABB2B9C0C7CED5DC68
+            :10000000030A11181F262D343B424950575E656C78
+            :08010000A0A1A2A3A4A5A6A7DB
+            :00000001FF
+              </DATA>
+            </FLASHDATA>
+            <FLASHDATA ID="FD_Data" xsi:type="EXTERN-FLASHDATA">
+              <SHORT-NAME>FD_Data</SHORT-NAME>
+              <DATAFORMAT SELECTION="MOTOROLA-S"/>
+              <DATAFILE LATEBOUND-DATAFILE="false">FL_Demo_data.s19</DATAFILE>
+            </FLASHDATA>
+            <FLASHDATA ID="FD_Patch" xsi:type="EXTERN-FLASHDATA">
+              <SHORT-NAME>FD_Patch</SHORT-NAME>
+              <DATAFORMAT SELECTION="BINARY"/>
+              <DATAFILE LATEBOUND-DATAFILE="true">FL_Demo_patch_??.bin</DATAFILE>
+            </FLASHDATA>
+          </FLASHDATAS>
+        </MEM>
+        <PHYS-MEM ID="PM_Demo">
+          <SHORT-NAME>PM_Demo</SHORT-NAME>
+          <PHYS-SEGMENTS>
+            <PHYS-SEGMENT ID="PS_Flash" xsi:type="ADDRDEF-PHYS-SEGMENT">
+              <SHORT-NAME>PS_Flash</SHORT-NAME>
+              <FILLBYTE>FF</FILLBYTE>
+              <BLOCK-SIZE>256</BLOCK-SIZE>
+              <START-ADDRESS>08000000</START-ADDRESS>
+              <END-ADDRESS>0800FFFF</END-ADDRESS>
+            </PHYS-SEGMENT>
+            <PHYS-SEGMENT ID="PS_RAM" xsi:type="SIZEDEF-PHYS-SEGMENT">
+              <SHORT-NAME>PS_RAM</SHORT-NAME>
+              <START-ADDRESS>20000000</START-ADDRESS>
+              <SIZE>4096</SIZE>
+            </PHYS-SEGMENT>
+          </PHYS-SEGMENTS>
+        </PHYS-MEM>
+      </ECU-MEM>
+    </ECU-MEMS>
+    <ECU-MEM-CONNECTORS>
+      <ECU-MEM-CONNECTOR ID="EMC_Demo">
+        <SHORT-NAME>EMC_Demo</SHORT-NAME>
+        <LONG-NAME>The demo ECU and its memory</LONG-NAME>
+        <FLASH-CLASSS>
+          <FLASH-CLASS ID="FC_Workshop">
+            <SHORT-NAME>FC_Workshop</SHORT-NAME>
+            <LONG-NAME>Sessions for workshops</LONG-NAME>
+          </FLASH-CLASS>
+        </FLASH-CLASSS>
+        <SESSION-DESCS>
+          <SESSION-DESC DIRECTION="DOWNLOAD">
+            <SHORT-NAME>SD_Full</SHORT-NAME>
+            <LONG-NAME>Program everything</LONG-NAME>
+            <PARTNUMBER>DEMO-0001-A</PARTNUMBER>
+            <PRIORITY>10</PRIORITY>
+            <SESSION-SNREF SHORT-NAME="S_Full"/>
+            <DIAG-COMM-SNREF SHORT-NAME="FlashJob"/>
+            <FLASH-CLASS-REFS>
+              <FLASH-CLASS-REF ID-REF="FC_Workshop"/>
+            </FLASH-CLASS-REFS>
+            <OWN-IDENT ID="OI_Full">
+              <SHORT-NAME>SoftwareVersion</SHORT-NAME>
+              <IDENT-VALUE TYPE="A_ASCIISTRING">2.1</IDENT-VALUE>
+            </OWN-IDENT>
+          </SESSION-DESC>
+          <SESSION-DESC DIRECTION="DOWNLOAD">
+            <SHORT-NAME>SD_Data</SHORT-NAME>
+            <LONG-NAME>Program the calibration data</LONG-NAME>
+            <SESSION-SNREF SHORT-NAME="S_Data"/>
+            <DIAG-COMM-SNREF SHORT-NAME="FlashJob"/>
+          </SESSION-DESC>
+          <SESSION-DESC DIRECTION="UPLOAD">
+            <SHORT-NAME>SD_Read</SHORT-NAME>
+            <LONG-NAME>Read the calibration data out</LONG-NAME>
+            <SESSION-SNREF SHORT-NAME="S_Data"/>
+          </SESSION-DESC>
+        </SESSION-DESCS>
+        <IDENT-DESCS>
+          <IDENT-DESC>
+            <DIAG-COMM-SNREF SHORT-NAME="ReadHardwareVersion"/>
+            <IDENT-IF-SNREF SHORT-NAME="HardwareVersion"/>
+            <OUT-PARAM-IF-SNREF SHORT-NAME="Version"/>
+          </IDENT-DESC>
+          <IDENT-DESC>
+            <DIAG-COMM-SNREF SHORT-NAME="ReadSoftwareVersion"/>
+            <IDENT-IF-SNREF SHORT-NAME="SoftwareVersion"/>
+            <OUT-PARAM-IF-SNPATHREF SHORT-NAME-PATH="Versions.Software"/>
+          </IDENT-DESC>
+        </IDENT-DESCS>
+        <ECU-MEM-REF ID-REF="EM_Demo"/>
+        <LAYER-REFS>
+          <LAYER-REF ID-REF="BV_Flash" DOCREF="BV_Flash" DOCTYPE="LAYER"/>
+        </LAYER-REFS>
+        <ALL-VARIANT-REFS>
+          <ALL-VARIANT-REF ID-REF="BV_Flash" DOCREF="BV_Flash" DOCTYPE="LAYER"/>
+        </ALL-VARIANT-REFS>
+      </ECU-MEM-CONNECTOR>
+    </ECU-MEM-CONNECTORS>
+  </FLASH>
+</ODX>

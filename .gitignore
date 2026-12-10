@@ -1,0 +1,18 @@
+# Binaries and test output
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.log
+
+# The ASAM standard, its schema and its example archives are licensed:
+# they are used locally and never committed.
+*.pdf
+*.xsd
+*.pdx
+
+# Notes for the coding assistant: the owner's working file, kept locally
+# and not part of the repository.
+CLAUDE.md

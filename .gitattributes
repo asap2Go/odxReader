@@ -1,0 +1,2 @@
+# Flash data of the tests: git must not change a byte of it.
+*.bin binary

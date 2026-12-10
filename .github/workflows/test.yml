@@ -1,0 +1,47 @@
+name: Build and Test
+
+# Runs for every commit that is pushed, on every branch.
+on:
+  push:
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: stable
+
+    - name: Build
+      run: go build ./...
+
+    - name: Vet
+      run: go vet ./...
+
+    - name: Test
+      run: |
+        set -o pipefail
+        go test -count=1 -race -v ./... 2>&1 | tee test.log
+
+    # A skipped test would look like a passed one. Allowed to skip is only
+    # the test that needs files which are not in the repository.
+    - name: No test may be skipped
+      run: |
+        skipped=$(grep -E '^ *--- SKIP' test.log | grep -v -E 'TestExternalFiles' || true)
+        if [ -n "$skipped" ]; then
+          echo "These tests were skipped:"
+          echo "$skipped"
+          exit 1
+        fi

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test data of calibrationReader: a made-up ECU. The communication parameters, here only as the target of a link. -->
+<ODX MODEL-VERSION="2.2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="odx.xsd">
+  <COMPARAM-SPEC ID="CPS_Demo">
+    <SHORT-NAME>CPS_Demo</SHORT-NAME>
+    <LONG-NAME>Communication parameters of the demo protocol</LONG-NAME>
+    <PROT-STACKS>
+      <PROT-STACK ID="PS_Demo">
+        <SHORT-NAME>PS_Demo</SHORT-NAME>
+        <PDU-PROTOCOL-TYPE>ISO_15765_3_on_ISO_15765_2</PDU-PROTOCOL-TYPE>
+        <PHYSICAL-LINK-TYPE>ISO_11898_2_DWCAN</PHYSICAL-LINK-TYPE>
+      </PROT-STACK>
+    </PROT-STACKS>
+  </COMPARAM-SPEC>
+</ODX>
