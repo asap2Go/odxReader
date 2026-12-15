@@ -94,13 +94,13 @@ func (v Value) String() string {
 func parseValue(text string, t DataType) (Value, error) {
 	switch {
 	case t == Int32:
-		n, err := strconv.ParseInt(strings.TrimSpace(text), 10, 32)
+		n, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
 		if err != nil {
 			return Value{}, fmt.Errorf("%q is no %s", text, t)
 		}
 		return Value{Type: t, Int: n}, nil
 	case t == UInt32:
-		n, err := strconv.ParseUint(strings.TrimSpace(text), 10, 32)
+		n, err := strconv.ParseUint(strings.TrimSpace(text), 10, 63)
 		if err != nil {
 			return Value{}, fmt.Errorf("%q is no %s", text, t)
 		}
@@ -196,20 +196,15 @@ func equal(a, b Value) bool {
 	return ok && order == 0
 }
 
-// The ranges of the integer types.
-const (
-	minInt32  = -1 << 31
-	maxInt32  = 1<<31 - 1
-	maxUInt32 = 1<<32 - 1
-)
+// maxUInt32 is the largest number the standard gives an A_UINT32.
+const maxUInt32 = 1<<32 - 1
 
 // fits reports whether an integer is in the range of an integer type.
-func fits(n int64, t DataType) bool {
-	if t == UInt32 {
-		return n >= 0 && n <= maxUInt32
-	}
-	return n >= minInt32 && n <= maxInt32
-}
+// The standard gives its integer types 32 bits, but files have numbers
+// of up to 64 under the same names, so the range is the one of 64 bits
+// with a sign: an A_UINT32 is a number that is not negative, an A_INT32
+// any number.
+func fits(n int64, t DataType) bool { return t != UInt32 || n >= 0 }
 
 // convert turns a value into another type: a number into another kind of
 // number, rounded to the nearest integer where it has to be and refused
@@ -232,7 +227,7 @@ func convert(v Value, to DataType) (Value, error) {
 		return roundFloat(v.Float, to), nil
 	case v.Type.isFloat() && to.isInt():
 		r := math.Round(v.Float) // halves away from zero: 0.5 is 1, 1.5 is 2
-		if math.IsNaN(r) || r < minInt32 || r > maxUInt32 || !fits(int64(r), to) {
+		if math.IsNaN(r) || r < -1<<63 || r >= 1<<63 || !fits(int64(r), to) {
 			return Value{}, fmt.Errorf("%v is out of the range of %s", v.Float, to)
 		}
 		return Value{Type: to, Int: int64(r)}, nil
@@ -276,7 +271,7 @@ func toValue(x interface{}, t DataType) (Value, error) {
 	case uint32:
 		v = Value{Type: UInt32, Int: int64(x)}
 	case uint64:
-		if x > maxUInt32 {
+		if x > math.MaxInt64 {
 			return Value{}, fmt.Errorf("%d is out of the range of %s", x, t)
 		}
 		v = Value{Type: UInt32, Int: int64(x)}

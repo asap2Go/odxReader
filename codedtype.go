@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
+	"strconv"
+	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -124,7 +126,7 @@ func newCodedType(e *Element) (*codedType, error) {
 			}
 		}
 		switch {
-		case c.base.isInt() && (value < 1 || value > 32):
+		case c.base.isInt() && (value < 1 || value > 64):
 			return nil, fmt.Errorf("%s with %d bits", c.base, value)
 		case c.base == Float32 && value != 32, c.base == Float64 && value != 64:
 			return nil, fmt.Errorf("%s with %d bits", c.base, value)
@@ -143,18 +145,22 @@ func newCodedType(e *Element) (*codedType, error) {
 			return nil, errors.New("MIN-LENGTH is no number")
 		}
 		if max := e.Child("MAX-LENGTH"); max != nil {
-			if c.maxLength, ok = number(max); !ok || c.maxLength < c.minLength {
+			// files write the largest number they know for "no limit"
+			most, err := strconv.ParseUint(strings.TrimSpace(max.Text), 10, 64)
+			if err != nil || most < uint64(c.minLength) {
 				return nil, errors.New("MAX-LENGTH is no number or below MIN-LENGTH")
 			}
-			c.limited = true
+			if c.maxLength, c.limited = math.MaxInt32, true; most < math.MaxInt32 {
+				c.maxLength = int(most)
+			}
 		}
 		switch c.termination = e.Attr("TERMINATION"); c.termination {
 		case "ZERO", "HEX-FF", "END-OF-PDU":
 		default:
 			return nil, fmt.Errorf("TERMINATION %q is not known", c.termination)
 		}
-		if c.minLength*8%unit != 0 || c.maxLength*8%unit != 0 {
-			return nil, fmt.Errorf("%s with a length that is no multiple of %d bits", c.base, unit)
+		if c.minLength*8%unit != 0 {
+			return nil, fmt.Errorf("%s with a least length that is no multiple of %d bits", c.base, unit)
 		}
 	case paramLength:
 		if c.lengthKey = e.Child("LENGTH-KEY-REF"); !IsLink(c.lengthKey) {
@@ -269,7 +275,7 @@ func (c *codedType) extract(pdu []byte, bytePos, bitPos, keyBits int) (v Value, 
 		length = c.bitLength
 		if c.kind == paramLength {
 			length = keyBits
-			if (c.base.isInt() && (length < 1 || length > 32)) || (c.base == Float32 && length != 32) || (c.base == Float64 && length != 64) {
+			if (c.base.isInt() && (length < 1 || length > 64)) || (c.base == Float32 && length != 32) || (c.base == Float64 && length != 64) {
 				return Value{}, 0, 0, fmt.Errorf("%s with a length of %d bits", c.base, length)
 			}
 		}
@@ -385,6 +391,9 @@ func (c *codedType) decodeNumber(raw uint64, n int) (Value, error) {
 			}
 			return Value{Type: UInt32, Int: int64(value)}, nil
 		}
+		if raw > math.MaxInt64 {
+			return Value{}, fmt.Errorf("the number %d has more than 63 bits", raw)
+		}
 		return Value{Type: UInt32, Int: int64(raw)}, nil
 	case Int32:
 		negative := raw>>uint(n-1)&1 == 1
@@ -395,6 +404,9 @@ func (c *codedType) decodeNumber(raw uint64, n int) (Value, error) {
 			return Value{Type: Int32, Int: -int64(raw &^ (1 << uint(n-1)))}, nil
 		case c.encoding == "1C":
 			return Value{Type: Int32, Int: -int64(^raw & ones(n))}, nil
+		}
+		if n == 64 {
+			return Value{Type: Int32, Int: int64(raw)}, nil
 		}
 		return Value{Type: Int32, Int: int64(raw) - 1<<uint(n)}, nil
 	case Float32:
@@ -599,7 +611,7 @@ func (c *codedType) pack(pdu []byte, bytePos, bitPos int, v Value, keyBits int) 
 	if c.base.isNumber() {
 		length = c.bitLength
 		if c.kind == paramLength {
-			if length = keyBits; (c.base.isInt() && (length < 1 || length > 32)) || (c.base == Float32 && length != 32) || (c.base == Float64 && length != 64) {
+			if length = keyBits; (c.base.isInt() && (length < 1 || length > 64)) || (c.base == Float32 && length != 32) || (c.base == Float64 && length != 64) {
 				return pdu, 0, 0, fmt.Errorf("%s with a length of %d bits", c.base, length)
 			}
 		}

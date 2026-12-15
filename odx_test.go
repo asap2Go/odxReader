@@ -527,6 +527,42 @@ func TestExternalFiles(t *testing.T) {
 			t.Logf("  %-16s %-28s %d parents: %d services and jobs (%d services), %d data objects, %d tables; %d data objects named by parameters, %d of them not found",
 				l.Kind, l.ShortName, len(l.Parents()), len(l.DiagComms()), services, len(l.Objects(DOPs)), len(l.Objects(Tables)), byName, unresolved)
 		}
+		// data objects are made ready, requests are written with the
+		// defaults of the file and read again
+		objects, unusable, requests, written, reasons := 0, 0, 0, 0, map[string]int{}
+		for _, l := range db.Layers {
+			for _, o := range l.Objects(DOPs) {
+				if o.Layer != l || !isSimple(o.Element) {
+					continue
+				}
+				objects++
+				if _, err := db.dataObject(o.Element); err != nil {
+					unusable++
+					t.Logf("  %v", err)
+				}
+			}
+			for _, c := range l.DiagComms() {
+				request := c.Request()
+				if request == nil {
+					continue
+				}
+				requests++
+				pdu, err := c.EncodeRequest(nil)
+				if err != nil {
+					reason := err.Error()
+					reasons[reason[strings.LastIndex(reason, ": ")+1:]]++
+					continue
+				}
+				written++
+				if d, err := c.DecodeRequest(pdu); err != nil || len(d.Rest) != 0 {
+					t.Errorf("  %s %s: written as %X and read as %v, rest %X", l.ShortName, c.ShortName, pdu, err, d.Rest)
+				}
+				for _, m := range append(c.PosResponses(), c.NegResponses()...) {
+					m.Decode(pdu, pdu) // anything, as long as it returns
+				}
+			}
+		}
+		t.Logf("  %d simple data objects (%d cannot be used); %d requests, %d written without values and read again; the others: %v", objects, unusable, requests, written, reasons)
 		for i, w := range db.Warnings() {
 			if i == 20 {
 				t.Logf("  ...")

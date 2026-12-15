@@ -101,7 +101,7 @@ func TestCompuMethods(t *testing.T) {
 	}{
 		{"identical", method(identical, "", ""), UInt32, UInt32, pairs{{"7", "7"}}, pairs{{"7", "7"}}},
 		{"identical texts", method(identical, "", ""), ASCIIString, UnicodeString, pairs{{"x", "x"}}, pairs{{"x", "x"}}},
-		{"identical, other type", method(identical, "", ""), UInt32, Int32, pairs{{"7", "7"}, {"4000000000", "!"}}, pairs{{"7", "7"}, {"-1", "!"}}},
+		{"identical, other type", method(identical, "", ""), UInt32, Int32, pairs{{"7", "7"}, {"4000000000", "4000000000"}}, pairs{{"7", "7"}, {"-1", "!"}}},
 		{"line in floats", method(linear, scale("", coeffs("-40 0.5")), ""), UInt32, Float64,
 			pairs{{"140", "30"}, {"0", "-40"}}, pairs{{"30", "140"}, {"30.2", "140"}, {"-40.3", "!"}}},
 		// between whole numbers the division drops the fraction

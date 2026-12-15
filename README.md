@@ -144,6 +144,8 @@ How the standard is read where it leaves room:
 - The way back through a `LINEAR` or `SCALE-LINEAR` conversion is calculated; `RAT-FUNC` and
   `SCALE-RAT-FUNC` have a way back only if the file gives both directions. A text of a
   `TEXTTABLE` is sent as its `COMPU-INVERSE-VALUE`, or as the lower limit of its range.
+- Whole numbers have up to 64 bits, although the standard gives `A_INT32` and `A_UINT32` 32:
+  files have longer ones under these names. An unsigned number from 2^63 on has a `Problem`.
 - `COMPUCODE` (a conversion by a program) is not run; such a value has a `Problem`.
 - Bytes at the end of a message that no parameter covers are no error; they are in
   `Decoding.Rest`, and `DecodeResponse` prefers a response without them.
