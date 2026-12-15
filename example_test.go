@@ -91,3 +91,54 @@ func ExampleDataBlock_Segments() {
 	//   00008010: 16 bytes, 16 in the ECU, first byte 01
 	//   00008000: 8 bytes, 8 in the ECU, first byte 01
 }
+
+// A request is put together from physical values and the response of
+// the control unit is taken apart into them.
+func ExampleDiagComm_DecodeResponse() {
+	db, err := odxReader.ReadFiles("testdata/BV_Decode.odx-d")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	ecu := db.Layer("BV_Decode")
+
+	// a table says what an identifier holds; the key is named by its row
+	read := ecu.DiagComm("ReadData")
+	request, err := read.EncodeRequest(map[string]interface{}{"Id": "Electric"})
+	fmt.Printf("% X %v\n", request, err)
+	response, err := read.DecodeResponse([]byte{0x62, 0x10, 0x03, 0x7D, 0x05}, request)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Print(response)
+	voltage := response.Param("Data").Child("Voltage")
+	fmt.Println(voltage.Value.Float, voltage.Unit, "from byte", voltage.BytePosition, "internal", voltage.Internal.Int)
+
+	// the control unit refuses: a negative response
+	response, _ = read.DecodeResponse([]byte{0x7F, 0x22, 0x31}, request)
+	fmt.Println(response.Message.ShortName, response.Message.Negative(), response.Param("Reason").Value.Text)
+
+	// trouble codes, as many as the message holds
+	codes, _ := ecu.DiagComm("ReadCodes").DecodeResponse([]byte{0x59, 0x02, 0xFF, 0x05, 0x62, 0x00, 0x09}, nil)
+	for _, record := range codes.Param("Records").Children {
+		code := record.Child("Code")
+		fmt.Println(code.DTC.DisplayCode, code.DTC.Text, "- confirmed:", record.Child("Status").Child("Confirmed").Value.Text)
+	}
+
+	// a data object by itself: what a value may be and how it is converted
+	state, _ := ecu.DataObject("DOP_State")
+	internal, _ := state.ToInternal("running")
+	fmt.Println(state.Texts(), internal.Int)
+	// Output:
+	// 22 10 03 <nil>
+	// SID = 98
+	// Id = 0x1003 -> Electric
+	// Data -> Electric
+	//   Voltage = 12.5 V
+	//   State = running
+	// 12.5 V from byte 3 internal 125
+	// NR_Refused true request out of range
+	// P0562 System voltage low - confirmed: yes
+	// [off starting running] 5
+}

@@ -36,6 +36,10 @@ type Database struct {
 	files      map[*Element]*File  // by the root of the file
 	ids        map[string][]*File  // the files that hold an element with an ID
 	byElement  map[*Element]*Layer // by the element of the layer
+
+	// what decoding and encoding made ready, by the element it was made
+	// of: data objects, coded types, lists of parameters
+	ready sync.Map
 }
 
 // File is one ODX file.

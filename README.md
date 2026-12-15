@@ -11,6 +11,7 @@ became a library of its own, because it shares no code with the reader for A2L a
 - [Installation](#installation)
 - [Example](#example)
 - [How the data is resolved](#how-the-data-is-resolved)
+- [Decoding and encoding](#decoding-and-encoding)
 - [Flash data](#flash-data)
 - [Scope](#scope)
 - [Tests](#tests)
@@ -26,6 +27,9 @@ became a library of its own, because it shares no code with the reader for A2L a
   responses and the other inherited classes.
 - **Services** with their requests, responses and parameters, and the data object every parameter
   uses.
+- **Decode** a response into the physical values of its parameters and **encode** a request from
+  them, with the coded types, conversions, constraints, structures, fields, multiplexers, tables,
+  trouble codes and environment data of the standard.
 - **Flash data** (ODX-F): the sessions that can be programmed, their data blocks, and for every
   data block the bytes with the addresses they go to, from data in the Intel HEX format, in
   S-records or binary, written into the ODX file or in a file beside it.
@@ -95,6 +99,56 @@ it resolves what connects the data:
 that lead nowhere, two objects of one name inherited from layers of the same level, names that
 are not unique. The library writes no log and prints nothing.
 
+## Decoding and encoding
+```go
+ecu := db.Layer("BV_Decode")
+read := ecu.DiagComm("ReadData")
+
+request, err := read.EncodeRequest(map[string]interface{}{"Id": "Electric"}) // 22 10 03
+response, err := read.DecodeResponse([]byte{0x62, 0x10, 0x03, 0x7D, 0x05}, request)
+fmt.Print(response)
+// SID = 98
+// Id = 0x1003 -> Electric
+// Data -> Electric
+//   Voltage = 12.5 V
+//   State = running
+voltage := response.Param("Data").Child("Voltage")
+fmt.Println(voltage.Value.Float, voltage.Unit, voltage.Internal.Int) // 12.5 V 125
+```
+- **Responses.** `DiagComm.DecodeResponse` tries the positive responses of the service, its
+  negative ones and the global negative responses of the layer, and takes the first whose fixed
+  values the message holds; `Decoding.Message` says which one it was. `Message.Decode` reads a
+  message with one description.
+- **What a parameter gives.** A `Decoded` has the internal value as it lies in the message, the
+  physical value after the conversion, the unit, the place in the message, the trouble code of a
+  `DTC-DOP`, and its parts: the parameters of a structure, the items of a field, the case of a
+  multiplexer, the row of a table, the environment data of a trouble code.
+- **Values without a physical value.** A value that the data object does not allow
+  (`INTERNAL-CONSTR`, `PHYS-CONSTR`) or cannot convert is no error: its `Decoded` has a `Problem`
+  and, where the file says so, a `Validity` such as `NOT-AVAILABLE`.
+- **Errors.** A fixed value that the message does not hold gives a `*MismatchError`. A message
+  that is shorter than its description, or a description that cannot be followed, gives an error
+  that names the parameter; what was read before it is returned with it.
+- **Requests.** `Encode` takes the physical values by the names of the parameters: a number, a
+  text, bytes, a map for a structure, a slice of maps for the items of a field. Parameters that
+  are left out get the default of the file, fixed values need none, a `LENGTH-KEY` is filled in,
+  and the key of a table is given as the key or as the name of its row. `Decoding.Values`
+  returns a message in this form.
+- **Single values.** `Layer.DataObject` and `Param.DataObject` give a simple data object:
+  `ToPhysical`, `ToInternal`, `Unit`, `Texts` (the choices of a text table), `DTCs`, `Format`.
+
+How the standard is read where it leaves room:
+- A calculation between two whole-number types is one in whole numbers; its division drops the
+  fraction. Every other calculation is in floats, and a result that has to be a whole number is
+  rounded to the nearest one.
+- The way back through a `LINEAR` or `SCALE-LINEAR` conversion is calculated; `RAT-FUNC` and
+  `SCALE-RAT-FUNC` have a way back only if the file gives both directions. A text of a
+  `TEXTTABLE` is sent as its `COMPU-INVERSE-VALUE`, or as the lower limit of its range.
+- `COMPUCODE` (a conversion by a program) is not run; such a value has a `Problem`.
+- Bytes at the end of a message that no parameter covers are no error; they are in
+  `Decoding.Rest`, and `DecodeResponse` prefers a response without them.
+- A `DYNAMIC` parameter (data defined at run time) gives the rest of the message as bytes.
+
 ## Flash data
 A flash file (`.odx-f`) says what can be programmed into an ECU. The library gives it as types:
 - `Database.ECUMems` → `ECUMem.Sessions` → `Session.DataBlocks`: a session is what a user chooses
@@ -136,8 +190,8 @@ to no ECU.
 
 ## Scope
 Not done yet:
-- decoding a response into values and coding a request, with the conversions of the data objects
 - the matching of ECU variants
+- writing a multiplexer or environment data into a message (they are read)
 - types for communication parameters, ECU configuration, vehicle information and the function
   dictionary; these files are read and their elements can be walked
 
@@ -146,6 +200,9 @@ Not done yet:
   and constructed cases (`odx_test.go`).
 - `ODX_FILES` reads further archives and files and reports their layers, links and warnings:
   `ODX_FILES="a.pdx;b.odx-d,c.odx-d" go test -run TestExternalFiles -v`.
+- Decoding and encoding have a file of their own (`BV_Decode.odx-d`, a made-up ECU whose services
+  use every way a value can lie in a message) and constructed cases for coded types
+  (`coded_test.go`), conversions (`compu_test.go`) and messages (`decode_test.go`).
 - The flash part has files of its own there (`FL_Demo.odx-f` with its two data files and
   `BV_Flash.odx-d`) and constructed cases for every rule and every refusal (`flash_test.go`).
 - Fuzzing, one target at a time: `go test -run '^$' -fuzz='^FuzzRead$' -fuzztime=10m`. Targets:
@@ -160,10 +217,16 @@ element.go     the tree of elements and the XML reader
 database.go    reading files and archives, links
 layer.go       diagnostic layers and what they inherit
 comm.go        services, messages, parameters
+value.go       values and their data types
+codedtype.go   how a value lies in a message (DIAG-CODED-TYPE)
+compu.go       the conversion between internal and physical values (COMPU-METHOD)
+dop.go         simple data objects, constraints, trouble codes
+decode.go      taking a message apart
+encode.go      putting a message together
 flash.go       flash files: ECU-MEM, sessions, the connector to the layers
 flashdata.go   data blocks: the flash data, filters and segments
 hexfile.go     Intel HEX, S-records and hexadecimal text
-testdata/      the files of two made-up ECUs, written for the tests
+testdata/      the files of three made-up ECUs, written for the tests
 ```
 
 ## Disclaimer
