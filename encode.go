@@ -68,6 +68,20 @@ func (c *DiagComm) EncodeRequest(values map[string]interface{}) ([]byte, error) 
 	return m.Encode(values)
 }
 
+// maxMessage is the longest message that is put together, in bytes. A
+// description that asks for more (a position, a size, a number of
+// items) is taken for wrong before memory is taken for it.
+const maxMessage = 1 << 24
+
+// grow makes the message at least n bytes long.
+func (e *encoder) grow(n int) error {
+	if n < 0 || n > maxMessage {
+		return fmt.Errorf("the message would be longer than %d bytes", maxMessage)
+	}
+	e.pdu = grow(e.pdu, n)
+	return nil
+}
+
 // members writes the parameters an element holds, see decoder.members.
 func (e *encoder) members(holder *Element, base, cursor int, values map[string]interface{}) (end, next int, err error) {
 	end = base
@@ -80,6 +94,9 @@ func (e *encoder) members(holder *Element, base, cursor int, values map[string]i
 		pos := cursor
 		if at, given := p.BytePosition(); given {
 			pos = base + at
+		}
+		if pos < 0 || pos > maxMessage {
+			return end, cursor, fmt.Errorf("parameter %s: the message would be longer than %d bytes", p.ShortName, maxMessage)
 		}
 		x, given := values[p.ShortName]
 		if given {
@@ -166,8 +183,7 @@ func (e *encoder) param(p *Param, pos, bit int, x interface{}, given bool) (int,
 			return 0, errors.New("BIT-LENGTH is no number")
 		}
 		end := pos + byteCount(bit, n)
-		e.pdu = grow(e.pdu, end) // its bits stay 0
-		return end, nil
+		return end, e.grow(end) // its bits stay 0
 	case "MATCHING-REQUEST-PARAM", "DYNAMIC":
 		// bytes that only the caller knows: of the request, or of what was
 		// defined at run time
@@ -178,7 +194,9 @@ func (e *encoder) param(p *Param, pos, bit int, x interface{}, given bool) (int,
 		if n, ok := number(el.Child("BYTE-LENGTH")); p.Type != "DYNAMIC" && (!ok || n != len(v.Bytes)) {
 			return 0, fmt.Errorf("it takes %d bytes, not %d", n, len(v.Bytes))
 		}
-		e.pdu = grow(e.pdu, pos+len(v.Bytes))
+		if err := e.grow(pos + len(v.Bytes)); err != nil {
+			return 0, err
+		}
 		copy(e.pdu[pos:], v.Bytes)
 		return pos + len(v.Bytes), nil
 	case "VALUE", "PHYS-CONST", "SYSTEM", "LENGTH-KEY":
@@ -210,7 +228,9 @@ func (e *encoder) param(p *Param, pos, bit int, x interface{}, given bool) (int,
 				return 0, errors.New("a LENGTH-KEY whose own length is not fixed")
 			}
 			end := pos + byteCount(bit, object.coded.bitLength)
-			e.pdu = grow(e.pdu, end)
+			if err := e.grow(end); err != nil {
+				return 0, err
+			}
 			if e.waiting == nil {
 				e.waiting = map[*Element]*lengthSlot{}
 			}
@@ -378,7 +398,7 @@ func (e *encoder) object(el *Element, pos int, x interface{}, given bool) (int, 
 				return 0, fmt.Errorf("its parameters take %d bytes, its BYTE-SIZE is %d", end-pos, size)
 			}
 			end = pos + size
-			e.pdu = grow(e.pdu, end)
+			err = e.grow(end)
 		}
 		return end, err
 	case "STATIC-FIELD", "DYNAMIC-LENGTH-FIELD", "DYNAMIC-ENDMARKER-FIELD", "END-OF-PDU-FIELD":
@@ -402,13 +422,15 @@ func (e *encoder) field(el *Element, pos int, x interface{}, given bool) (int, e
 	case "STATIC-FIELD":
 		n, ok := number(el.Child("FIXED-NUMBER-OF-ITEMS"))
 		size, ok2 := number(el.Child("ITEM-BYTE-SIZE"))
-		if !ok || !ok2 || int64(n)*int64(size) > maxFileSize {
+		if !ok || !ok2 || int64(n)*int64(size) > maxMessage {
 			return 0, errors.New("FIXED-NUMBER-OF-ITEMS or ITEM-BYTE-SIZE is no number that can be used")
 		}
 		if given && len(items) != n {
 			return 0, fmt.Errorf("it has %d items, not %d", n, len(items))
 		}
-		e.pdu = grow(e.pdu, pos+n*size)
+		if err := e.grow(pos + n*size); err != nil {
+			return 0, err
+		}
 		for i := 0; i < n; i++ {
 			var values interface{}
 			if i < len(items) {
@@ -449,7 +471,9 @@ func (e *encoder) field(el *Element, pos int, x interface{}, given bool) (int, e
 			return 0, fmt.Errorf("it has %d items, and at most %d are allowed", len(items), most)
 		}
 	}
-	e.pdu = grow(e.pdu, cursor)
+	if err := e.grow(cursor); err != nil {
+		return 0, err
+	}
 	for i := range items {
 		end, err := e.object(item, cursor, items[i], true)
 		if err != nil {
@@ -547,8 +571,7 @@ func (e *encoder) row(row *Element, pos, bit int, x interface{}, given bool) (in
 		if m, err := asMap(x, given); err != nil || len(m) > 0 {
 			return 0, fmt.Errorf("the row %s has no data", row.ShortName())
 		}
-		e.pdu = grow(e.pdu, pos)
-		return pos, nil
+		return pos, e.grow(pos)
 	case !isSimple(target):
 		return e.object(target, pos, x, given)
 	case !given:

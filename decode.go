@@ -372,7 +372,7 @@ func (d *decoder) param(p *Param, node *Decoded) error {
 		if node.BitPosition != 0 {
 			return errors.New("a part of the request at a bit position")
 		}
-		if node.BytePosition+n > len(d.pdu) {
+		if n > len(d.pdu) || node.BytePosition > len(d.pdu)-n {
 			return errShort
 		}
 		got := d.pdu[node.BytePosition : node.BytePosition+n]
@@ -380,10 +380,11 @@ func (d *decoder) param(p *Param, node *Decoded) error {
 		node.Value, node.BitLength, node.end = node.Internal, 8*n, node.BytePosition+n
 		if d.request != nil {
 			want := Value{Type: ByteField}
-			if from+n <= len(d.request) {
+			inRequest := n <= len(d.request) && from <= len(d.request)-n
+			if inRequest {
 				want.Bytes = d.request[from : from+n]
 			}
-			if !bytes.Equal(want.Bytes, got) || from+n > len(d.request) {
+			if !bytes.Equal(want.Bytes, got) || !inRequest {
 				return &MismatchError{Param: p.ShortName, Want: want.String() + " of the request", Got: node.Internal.String()}
 			}
 		}
@@ -497,9 +498,12 @@ func (d *decoder) object(e *Element, node *Decoded) error {
 		node.Kind = Group
 		end, _, err := d.members(e, node.BytePosition, node.BytePosition, &node.Children)
 		if size, given := number(e.Child("BYTE-SIZE")); given {
-			end = node.BytePosition + size
-			if err == nil && end > len(d.pdu) {
-				err = errShort
+			if size > len(d.pdu) || node.BytePosition > len(d.pdu)-size {
+				if end = len(d.pdu); err == nil {
+					err = errShort
+				}
+			} else {
+				end = node.BytePosition + size
 			}
 		}
 		node.end = end

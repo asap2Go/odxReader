@@ -597,8 +597,8 @@ func (c *codedType) byteOf(r rune) (byte, bool) {
 
 // grow makes a message at least n bytes long; new bytes are 0.
 func grow(pdu []byte, n int) []byte {
-	for len(pdu) < n {
-		pdu = append(pdu, 0)
+	if n > len(pdu) {
+		pdu = append(pdu, make([]byte, n-len(pdu))...)
 	}
 	return pdu
 }
