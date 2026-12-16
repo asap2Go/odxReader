@@ -22,6 +22,8 @@ import (
 // PDX archive, or the files that were read at once. Links between the
 // files are resolved within it.
 type Database struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	// Files are the ODX files in the order of their names.
 	Files []*File
 	// Other names the entries of a PDX archive that are no ODX files
@@ -45,6 +47,8 @@ type Database struct {
 
 // File is one ODX file.
 type File struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	// Name is the name of the file, inside an archive with its folders.
 	Name string
 	// Root is the element ODX.

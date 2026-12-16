@@ -3,10 +3,14 @@ package odxReader
 import "strconv"
 
 // DiagComm is a service (DIAG-SERVICE) or a job (SINGLE-ECU-JOB) as a
-// layer sees it. The layer matters: a parameter that names its data
-// object by SHORT-NAME gets the object of that name the layer sees,
-// which may be another one than in the layer that defines the service.
+// layer sees it. Two layers belong to it: Layer (of the Object) is the
+// one that defines it, View the one it is seen from. The view matters:
+// a parameter that names its data object by SHORT-NAME gets the object
+// of that name the view sees, which may be another one than in the layer
+// that defines the service.
 type DiagComm struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	Object
 	view *Layer
 }
@@ -16,7 +20,7 @@ func (l *Layer) DiagComms() []*DiagComm {
 	objects := l.Objects(DiagComms)
 	out := make([]*DiagComm, len(objects))
 	for i := range objects {
-		out[i] = &DiagComm{objects[i], l}
+		out[i] = &DiagComm{Object: objects[i], view: l}
 	}
 	return out
 }
@@ -25,10 +29,14 @@ func (l *Layer) DiagComms() []*DiagComm {
 // layer sees none.
 func (l *Layer) DiagComm(shortName string) *DiagComm {
 	if o, ok := l.Object(DiagComms, shortName); ok {
-		return &DiagComm{o, l}
+		return &DiagComm{Object: o, view: l}
 	}
 	return nil
 }
+
+// View returns the layer the service or job is seen from: the one it was
+// asked for by DiagComms or DiagComm.
+func (c *DiagComm) View() *Layer { return c.view }
 
 // IsService reports whether the object is a service, with a request and
 // responses. A job has program code instead.
@@ -84,12 +92,18 @@ func (c *DiagComm) message(ref *Element) *Message {
 
 // Message is a request or a response: a sequence of parameters.
 type Message struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	// Element is REQUEST, POS-RESPONSE, NEG-RESPONSE or
 	// GLOBAL-NEG-RESPONSE.
 	Element   *Element
 	ShortName string
 	view      *Layer
 }
+
+// View returns the layer the message is seen from, the one of its
+// service.
+func (m *Message) View() *Layer { return m.view }
 
 // Params returns the parameters of the message in the order of the
 // file.
@@ -108,6 +122,8 @@ func params(holder *Element, view *Layer) []*Param {
 
 // Param is a parameter of a message or of a structure.
 type Param struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	Element   *Element
 	ShortName string
 	// Type is the kind of the parameter: CODED-CONST, VALUE, PHYS-CONST,
@@ -119,6 +135,10 @@ type Param struct {
 	// for a parameter that was not made for decoding
 	plan *paramPlan
 }
+
+// View returns the layer the parameter is seen from, the one of its
+// message. It is the layer whose data objects a DOP-SNREF names.
+func (p *Param) View() *Layer { return p.view }
 
 // Semantic returns what the parameter is for, as the file classifies
 // it (the attribute SEMANTIC), for example SERVICE-ID or DATA.

@@ -136,11 +136,11 @@ func TestServices(t *testing.T) {
 	db := demo(t)
 	pr, bv := layer(t, db, "PR_Demo"), layer(t, db, "BV_Demo")
 	speed := bv.DiagComm("ReadSpeed")
-	if speed == nil || !speed.IsService() || speed.Semantic() != "CURRENTDATA" || speed.LongName() != "Read the engine speed" || speed.Layer != pr {
+	if speed == nil || !speed.IsService() || speed.Semantic() != "CURRENTDATA" || speed.LongName() != "Read the engine speed" || speed.Layer != pr || speed.View() != bv {
 		t.Fatalf("ReadSpeed of the base variant: %+v", speed)
 	}
 	request := speed.Request()
-	if request == nil || request.ShortName != "RQ_ReadSpeed" || request.Element.Name != "REQUEST" {
+	if request == nil || request.ShortName != "RQ_ReadSpeed" || request.Element.Name != "REQUEST" || request.View() != bv || request.Params()[0].View() != bv {
 		t.Fatalf("its request: %+v", request)
 	}
 	var described []string

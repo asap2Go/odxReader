@@ -13,6 +13,8 @@ import (
 // the physical one a person reads (the COMPU-METHOD), and which values
 // are valid.
 type DataObject struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	Object
 	coded    *codedType
 	compu    *compuMethod
@@ -28,6 +30,8 @@ type DataObject struct {
 
 // DTC is a diagnostic trouble code.
 type DTC struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	ShortName string
 	// TroubleCode is the number of the code, which is what a message
 	// holds.

@@ -13,6 +13,8 @@ import (
 // read out of it (ECU-MEM in a file of the category FLASH): sessions,
 // the data blocks they are made of, and the flash data.
 type ECUMem struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	ShortName string
 	LongName  string
 	Element   *Element
@@ -124,6 +126,8 @@ func (m *ECUMem) PhysSegments() ([]PhysSegment, error) {
 // Session is a unit that can be programmed: data blocks in the order
 // in which they are programmed, and what is checked before and after.
 type Session struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	ShortName string
 	LongName  string
 	Element   *Element
@@ -248,6 +252,8 @@ func ident(e *Element, values []*Element) Ident {
 // for (ECU-MEM-CONNECTOR): which sessions there are to choose from,
 // and which services read the identification of the ECU.
 type MemConnector struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	ShortName string
 	LongName  string
 	Element   *Element
@@ -355,6 +361,8 @@ type IdentDesc struct {
 // SessionDesc offers a session for programming (DIRECTION DOWNLOAD)
 // or for reading out (UPLOAD).
 type SessionDesc struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	ShortName  string
 	LongName   string
 	PartNumber string

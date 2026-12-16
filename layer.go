@@ -13,6 +13,8 @@ var layerKinds = map[string]bool{"PROTOCOL": true, "FUNCTIONAL-GROUP": true, "BA
 // variant, an ECU variant or shared data. A layer holds objects of its
 // own and inherits the objects of its parents (see Objects).
 type Layer struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	// Kind is the name of the element: PROTOCOL, FUNCTIONAL-GROUP,
 	// BASE-VARIANT, ECU-VARIANT or ECU-SHARED-DATA.
 	Kind      string

@@ -15,6 +15,8 @@ import (
 // lost; the types of this package (Layer, DiagComm, Param ...) are views
 // of that tree.
 type Element struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	// Name is the name of the element, for example DIAG-SERVICE.
 	Name string
 	// Attrs are the attributes in the order of the file. An attribute of

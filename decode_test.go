@@ -399,7 +399,7 @@ func TestDecodeErrors(t *testing.T) {
 		t.Errorf("a message that ends early: %v, %v", err, d)
 	}
 	var mismatch *MismatchError
-	if _, err := temp.Decode(unhex(t, "62 10 02 8C"), nil); !errors.As(err, &mismatch) || *mismatch != (MismatchError{Param: "DID", Want: "4097", Got: "4098"}) ||
+	if _, err := temp.Decode(unhex(t, "62 10 02 8C"), nil); !errors.As(err, &mismatch) || mismatch.Param != "DID" || mismatch.Want != "4097" || mismatch.Got != "4098" ||
 		err.Error() != "the parameter DID is 4098, not 4097" {
 		t.Errorf("another identifier: %v", err)
 	}

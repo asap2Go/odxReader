@@ -9,6 +9,8 @@ import (
 
 // Decoding is a message taken apart: the values of its parameters.
 type Decoding struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	// Message is the description the bytes were read with.
 	Message *Message
 	// Params are the parameters of the message in the order of the file.
@@ -47,6 +49,8 @@ func (k Kind) String() string {
 // Decoded is a parameter of a message with what the message holds for
 // it.
 type Decoded struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	// Name is the SHORT-NAME of the parameter, "" for the item of a
 	// field.
 	Name string
@@ -195,6 +199,8 @@ func write(b *strings.Builder, list []*Decoded, indent string) {
 // MismatchError says that a message is not the one a description is
 // for: a parameter with a fixed value holds another one.
 type MismatchError struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	// Param is the SHORT-NAME of the parameter.
 	Param string
 	// Want is the value the description fixes, Got the one of the

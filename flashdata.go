@@ -18,6 +18,8 @@ import (
 // flash driver, the code, a set of calibration data. It says which
 // part of its flash data goes to which addresses.
 type DataBlock struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	ShortName string
 	LongName  string
 	// Type classifies the block, for example BOOT, CODE or DATA. The
@@ -74,6 +76,8 @@ func (b *DataBlock) FlashData() *FlashData {
 // FlashData is the source of the bytes of data blocks (FLASHDATA):
 // written into the ODX file, or a file beside it.
 type FlashData struct {
+	_ [0]func() // no ==, so that fields of any type can be added (see doc.go)
+
 	ShortName string
 	LongName  string
 	// Format is how the data is written: INTEL-HEX, MOTOROLA-S, BINARY
