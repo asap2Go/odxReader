@@ -1,6 +1,8 @@
 name: Build and Test
 
-# Runs for every commit that is pushed, on every branch.
+# Runs for every commit that is pushed, on every branch, on Linux and
+# Windows. macOS is left out: its runners were too often not to be had, and
+# a run that waits for one fails.
 on:
   push:
   pull_request:
@@ -11,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, windows-latest, macos-latest ]
+        os: [ ubuntu-latest, windows-latest ]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -45,3 +47,20 @@ jobs:
           echo "$skipped"
           exit 1
         fi
+
+  # The licences of everything the module is built from must allow its use.
+  license:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version: stable
+
+    - name: Install the licence checker
+      run: go install github.com/google/go-licenses@latest
+
+    - name: Check Licenses
+      run: go-licenses check "github.com/asap2Go/odxReader"
