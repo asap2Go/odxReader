@@ -3,9 +3,11 @@ package odxReader
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Database is a set of ODX files that belong together: the content of a
@@ -99,6 +102,17 @@ func ReadFile(name string) (*Database, error) {
 // ReadFiles reads ODX files and PDX archives that belong together into
 // one database, for example the files of an unpacked archive.
 func ReadFiles(names ...string) (*Database, error) {
+	start := time.Now()
+	db, err := readFiles(names)
+	if err != nil {
+		log.Error("ODX files could not be read", "files", names, "err", err)
+		return nil, err
+	}
+	log.Debug("ODX files read", "files", len(db.Files), "warnings", len(db.warnings)+db.lost, "duration", time.Since(start))
+	return db, nil
+}
+
+func readFiles(names []string) (*Database, error) {
 	if len(names) == 0 {
 		return nil, errors.New("no file given")
 	}
@@ -194,6 +208,9 @@ func build(docs []document) (*Database, error) {
 				files[i], err = parseFile(docs[i])
 				return err
 			})
+			if errs[i] == nil {
+				log.Debug("ODX file parsed", "file", docs[i].name, "bytes", len(docs[i].data))
+			}
 		}(i)
 	}
 	wg.Wait()
@@ -286,9 +303,15 @@ func parseFile(doc document) (*File, error) {
 func (db *Database) warn(format string, args ...interface{}) {
 	if len(db.warnings) >= maxWarnings {
 		db.lost++
+		// the text is of use to the log only, and only if it takes warnings
+		if log.Enabled(context.Background(), slog.LevelWarn) {
+			log.Warn(fmt.Sprintf(format, args...))
+		}
 		return
 	}
-	db.warnings = append(db.warnings, fmt.Sprintf(format, args...))
+	text := fmt.Sprintf(format, args...)
+	db.warnings = append(db.warnings, text)
+	log.Warn(text)
 }
 
 // Warnings returns what is wrong with the data although it could be

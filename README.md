@@ -1,7 +1,8 @@
 # odxReader
 
 A Go library that reads diagnostic data in the ODX format (ASAM MCD-2 D, version 2.2.0 and the
-versions before it): single ODX files and PDX archives. It depends on the standard library only.
+versions before it): single ODX files and PDX archives. It depends on the standard library only
+and needs Go 1.21 or newer.
 
 It grew up as a package of [calibrationReader](https://github.com/asap2Go/calibrationReader) and
 became a library of its own, because it shares no code with the reader for A2L and HEX files.
@@ -98,7 +99,16 @@ it resolves what connects the data:
 
 `Database.Warnings` lists what is wrong with the data without keeping it from being read: links
 that lead nowhere, two objects of one name inherited from layers of the same level, names that
-are not unique. The library writes no log and prints nothing.
+are not unique.
+
+The library prints nothing and logs nothing by default. `SetLogger` takes a logger of `log/slog`:
+```go
+handler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})
+odxReader.SetLogger(slog.New(handler)) // before files are read; nil switches it off
+```
+It gets the warnings at warn level when they are found, files that cannot be read at error level
+(they are the error of `ReadFiles` as well) and what was read at debug level. A message that
+cannot be decoded or coded is the error of that call and is not logged.
 
 ## Decoding and encoding
 ```go
