@@ -2,7 +2,7 @@
 [![Codacy Badge](https://app.codacy.com/project/badge/Coverage/96885a52a99a4e86811f3b8272e70477)](https://app.codacy.com/gh/asap2Go/odxReader/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage)
 [![Build and Test](https://github.com/asap2Go/odxReader/actions/workflows/test.yml/badge.svg)](https://github.com/asap2Go/odxReader/actions/workflows/test.yml)
 [![CodeQL](https://github.com/asap2Go/odxReader/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/asap2Go/odxReader/actions/workflows/github-code-scanning/codeql)
-[![Go Reference](https://pkg.go.dev/badge/github.com/asap2Go/odxReader.svg)](https://pkg.go.dev/github.com/asap2Go/odxReader)
+[![Go Reference](https://pkg.go.dev/badge/github.com/asap2Go/odxReader/v2.svg)](https://pkg.go.dev/github.com/asap2Go/odxReader/v2)
 
 # odxReader
 
@@ -45,7 +45,10 @@ became a library of its own, because it shares no code with the reader for A2L a
 
 ## Installation
 ```
-go get github.com/asap2Go/odxReader
+go get github.com/asap2Go/odxReader/v2
+```
+```go
+import "github.com/asap2Go/odxReader/v2" // the package is odxReader
 ```
 
 ## Example

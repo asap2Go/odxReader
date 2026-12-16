@@ -3,7 +3,7 @@ package odxReader_test
 import (
 	"fmt"
 
-	"github.com/asap2Go/odxReader"
+	"github.com/asap2Go/odxReader/v2"
 )
 
 // The files of a made-up ECU: a protocol, a base variant that inherits
