@@ -1,8 +1,8 @@
 name: Build and Test
 
-# Runs for every commit that is pushed, on every branch, on Linux and
-# Windows. macOS is left out: its runners were too often not to be had, and
-# a run that waits for one fails.
+# Runs for every commit that is pushed, on every branch, on Linux. macOS
+# was left out because its runners were too often not to be had, and a run
+# that waits for one fails; the owner took Windows out as well.
 on:
   push:
   pull_request:

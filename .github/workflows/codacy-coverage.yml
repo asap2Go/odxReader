@@ -33,6 +33,11 @@ jobs:
         total=$(go tool cover -func=covprofile | tail -1 | awk '{print $NF}')
         echo "Statements the tests run: $total" | tee -a "$GITHUB_STEP_SUMMARY"
 
+    # A step that is left out is easy to miss: say so where the run shows it.
+    - name: Without the token nothing is sent
+      if: env.CODACY_PROJECT_TOKEN == ''
+      run: echo "::warning title=Codacy::The secret CODACY_PROJECT_TOKEN is not set, so the coverage report was not sent to Codacy."
+
     - name: Send Coverage Codacy
       if: env.CODACY_PROJECT_TOKEN != ''
       run: bash <(curl -Ls https://coverage.codacy.com/get.sh) report --force-coverage-parser go -r covprofile

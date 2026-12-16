@@ -255,8 +255,8 @@ Not done yet:
   list of shapes it reads or hands over (`fastxml_test.go`).
 - Files are read in goroutines of their own. A panic there could not be caught by the program
   that uses the library, so it is returned as the error of that file.
-- On GitHub every pushed commit is built, vetted and tested with the race detector on Linux and
-  Windows, and the licences of what the module is built from are checked (`test.yml`). For
+- On GitHub every pushed commit is built, vetted and tested with the race detector on Linux,
+  and the licences of what the module is built from are checked (`test.yml`). For
   `main` the coverage of the tests is measured and shown in the summary of the run
   (`codacy-coverage.yml`), and the code is scanned by DevSkim and Codacy, next to the CodeQL scan
   that GitHub runs by itself (its default setup; a CodeQL workflow of the repository cannot be

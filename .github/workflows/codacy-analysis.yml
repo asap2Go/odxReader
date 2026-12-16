@@ -33,6 +33,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      # A step that is left out is easy to miss: say so where the run shows it.
+      - name: Without the token nothing is scanned
+        if: env.CODACY_PROJECT_TOKEN == ''
+        run: echo "::warning title=Codacy::The secret CODACY_PROJECT_TOKEN is not set, so the Codacy scan was left out."
+
       - name: Run Codacy Analysis CLI
         id: codacy
         if: env.CODACY_PROJECT_TOKEN != ''
