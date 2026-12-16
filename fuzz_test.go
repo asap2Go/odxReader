@@ -338,7 +338,9 @@ func FuzzDecode(f *testing.F) {
 			if err != nil {
 				t.Fatalf("%s: %X read, written as %X and not read again: %v", m.ShortName, pdu, written, err)
 			}
-			if got := again.Values(); !reflect.DeepEqual(got, values) {
+			// a float that is no number is not equal to itself, but it is
+			// the same value read again: the texts of the values say so
+			if got := again.Values(); !reflect.DeepEqual(got, values) && fmt.Sprint(got) != fmt.Sprint(values) {
 				t.Fatalf("%s: %X read as %v, written as %X and read as %v", m.ShortName, pdu, values, written, got)
 			}
 		}

@@ -1,0 +1,3 @@
+go test fuzz v1
+[]byte(".@\x0000A\x00010000000000")
+[]byte("")
