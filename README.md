@@ -1,3 +1,5 @@
+ [![Go Reference](https://pkg.go.dev/badge/github.com/asap2Go/odxReader.svg)](https://pkg.go.dev/github.com/asap2Go/odxReader)
+
 # odxReader
 
 A Go library that reads diagnostic data in the ODX format (ASAM MCD-2 D, version 2.2.0 and the
