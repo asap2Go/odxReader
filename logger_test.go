@@ -69,7 +69,7 @@ func TestSetLogger(t *testing.T) {
 		t.Errorf("%d warnings, the log:\n%s", len(warnings), buf.String())
 	}
 	for _, w := range warnings {
-		if !strings.Contains(buf.String(), "level=WARN msg="+quoted(w)) {
+		if !strings.Contains(buf.String(), "level=WARN msg="+quoted(w.String())) {
 			t.Errorf("the warning %q is not in the log:\n%s", w, buf.String())
 		}
 	}
@@ -85,8 +85,8 @@ func TestSetLogger(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if w := db.Warnings(); len(w) != maxWarnings+1 {
-			t.Fatalf("%d warnings", len(w))
+		if w := db.Warnings(); len(w) != maxWarnings || db.SkippedWarnings() != 5 {
+			t.Fatalf("%d warnings, %d skipped", len(w), db.SkippedWarnings())
 		}
 		if want := map[slog.Level]int{slog.LevelWarn: maxWarnings + 5, slog.LevelError: 0}[level]; count(buf.String(), "WARN") != want {
 			t.Errorf("%d warnings in a log from %v on, want %d", count(buf.String(), "WARN"), level, want)

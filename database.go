@@ -28,8 +28,8 @@ type Database struct {
 	// (the catalog, program code, documents). They are not read.
 	Other []string
 
-	warnings []string
-	lost     int // warnings beyond maxWarnings
+	warnings []Warning
+	skipped  int // warnings beyond maxWarnings
 
 	layers     []*Layer            // in the order of the files, see Layers
 	byName     map[string][]*Layer // by SHORT-NAME
@@ -106,7 +106,7 @@ func ReadFiles(names ...string) (*Database, error) {
 		log.Error("ODX files could not be read", "files", names, "err", err)
 		return nil, err
 	}
-	log.Debug("ODX files read", "files", len(db.Files), "warnings", len(db.warnings)+db.lost, "duration", time.Since(start))
+	log.Debug("ODX files read", "files", len(db.Files), "warnings", len(db.warnings)+db.skipped, "duration", time.Since(start))
 	return db, nil
 }
 
@@ -241,7 +241,7 @@ func build(docs []document) (*Database, error) {
 	}
 	for _, l := range db.layers {
 		if same := db.byName[l.ShortName]; len(same) > 1 && same[0] == l {
-			db.warn("%d diagnostic layers have the name %s; a link to it leads to the one in %s", len(same), l.ShortName, l.File.Name)
+			db.warn(l.Element, "%d diagnostic layers have the name %s; a link to it leads to the one in %s", len(same), l.ShortName, l.File.Name)
 		}
 	}
 	db.checkLinks()
@@ -296,33 +296,58 @@ func parseFile(doc document) (*File, error) {
 	return f, nil
 }
 
+// A Warning is something in a file that the reader put right, left out
+// or could not resolve.
+type Warning struct {
+	File    string   // the file, as File.Name
+	Element *Element // the element it is about; nil when it is about the file as a whole
+	Message string   // without the file name
+}
+
+// String returns the warning in one line: the name of the file, a
+// colon and the message.
+func (w Warning) String() string {
+	if w.File == "" {
+		return w.Message
+	}
+	return w.File + ": " + w.Message
+}
+
 // warn notes something that is wrong with the data and does not keep it
-// from being read.
-func (db *Database) warn(format string, args ...interface{}) {
+// from being read. e is the element it is about, which also names the
+// file.
+func (db *Database) warn(e *Element, format string, args ...interface{}) {
 	if len(db.warnings) >= maxWarnings {
-		db.lost++
+		db.skipped++
 		// the text is of use to the log only, and only if it takes warnings
 		if log.Enabled(context.Background(), slog.LevelWarn) {
-			log.Warn(fmt.Sprintf(format, args...))
+			log.Warn(db.warning(e, format, args).String())
 		}
 		return
 	}
-	text := fmt.Sprintf(format, args...)
-	db.warnings = append(db.warnings, text)
-	log.Warn(text)
+	w := db.warning(e, format, args)
+	db.warnings = append(db.warnings, w)
+	log.Warn(w.String())
+}
+
+func (db *Database) warning(e *Element, format string, args []interface{}) Warning {
+	w := Warning{Element: e, Message: fmt.Sprintf(format, args...)}
+	if f := db.FileOf(e); f != nil {
+		w.File = f.Name
+	}
+	return w
 }
 
 // Warnings returns what is wrong with the data although it could be
 // read: links that lead nowhere, names that are not unique, objects that
-// a layer inherits from two sides. At most 200 are kept; a last line
-// says how many more there were.
-func (db *Database) Warnings() []string {
-	out := append([]string(nil), db.warnings...)
-	if db.lost > 0 {
-		out = append(out, fmt.Sprintf("%d more warnings", db.lost))
-	}
-	return out
-}
+// a layer inherits from two sides. The first 200 are kept, in the order
+// in which they were found; SkippedWarnings says how many more there
+// were.
+func (db *Database) Warnings() []Warning { return append([]Warning(nil), db.warnings...) }
+
+// SkippedWarnings returns how many warnings there were beyond those that
+// Warnings returns. They are logged all the same, see SetLogger.
+func (db *Database) SkippedWarnings() int { return db.skipped }
 
 // Layers returns the diagnostic layers of all files: protocols,
 // functional groups, base variants, ECU variants and shared data, in the
@@ -451,13 +476,13 @@ func (db *Database) checkLinks() {
 			switch {
 			case target != nil:
 			case why != "":
-				db.warn("%s: %s in %s leads nowhere: %s", f.Name, e.Name, e.parent.path(), why)
+				db.warn(e, "%s in %s leads nowhere: %s", e.Name, e.parent.path(), why)
 			default:
 				if _, holder := db.elsewhere(e); holder != nil {
-					db.warn("%s: %s in %s names no file (DOCREF) and %s has no element with the ID %s; the one in %s is used",
-						f.Name, e.Name, e.parent.path(), f.Name, e.Attr("ID-REF"), holder.Name)
+					db.warn(e, "%s in %s names no file (DOCREF) and %s has no element with the ID %s; the one in %s is used",
+						e.Name, e.parent.path(), f.Name, e.Attr("ID-REF"), holder.Name)
 				} else {
-					db.warn("%s: %s in %s leads nowhere: %s has no element with the ID %s", f.Name, e.Name, e.parent.path(), f.Name, e.Attr("ID-REF"))
+					db.warn(e, "%s in %s leads nowhere: %s has no element with the ID %s", e.Name, e.parent.path(), f.Name, e.Attr("ID-REF"))
 				}
 			}
 		})

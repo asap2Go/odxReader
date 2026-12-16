@@ -148,11 +148,11 @@ func (l *Layer) connect() {
 		case p == nil:
 			// a link that leads nowhere is noted by the check of all links
 			if l.db.Target(ref) != nil {
-				l.db.warn("%s %s: a PARENT-REF leads to %s, which is no diagnostic layer", l.Kind, l.ShortName, l.db.Target(ref).Name)
+				l.db.warn(ref, "%s %s: a PARENT-REF leads to %s, which is no diagnostic layer", l.Kind, l.ShortName, l.db.Target(ref).Name)
 			}
 			continue
 		case !mayInherit[l.Kind][p.Kind]:
-			l.db.warn("%s %s inherits from %s %s, which is not allowed for these kinds of layer; it is read as written", l.Kind, l.ShortName, p.Kind, p.ShortName)
+			l.db.warn(ref, "%s %s inherits from %s %s, which is not allowed for these kinds of layer; it is read as written", l.Kind, l.ShortName, p.Kind, p.ShortName)
 		}
 		l.parents = append(l.parents, parent{p, ref})
 	}
@@ -165,7 +165,7 @@ func (l *Layer) connect() {
 		case p != nil && p.Kind == "ECU-SHARED-DATA":
 			l.imports = append(l.imports, p)
 		case target != nil:
-			l.db.warn("%s %s: an IMPORT-REF leads to %s %s; only shared data can be imported", l.Kind, l.ShortName, target.Name, target.ShortName())
+			l.db.warn(ref, "%s %s: an IMPORT-REF leads to %s %s; only shared data can be imported", l.Kind, l.ShortName, target.Name, target.ShortName())
 		}
 	}
 }
@@ -211,12 +211,19 @@ func (l *Layer) Object(c Class, shortName string) (Object, bool) {
 	return l.visible[c][i], true
 }
 
+// owned is an object the layer defines, with the element of the layer
+// that brings it in: the object itself or a link to it.
+type owned struct {
+	Object
+	at *Element
+}
+
 // own returns the objects of a class that the layer defines. A link in
 // the list of services or variables (DIAG-COMM-REF, DIAG-VARIABLE-REF)
 // brings the object it leads to into the layer as if it were defined
 // there.
-func (l *Layer) own(c Class) []Object {
-	var out []Object
+func (l *Layer) own(c Class) []owned {
+	var out []owned
 	for _, steps := range places[c] {
 		list := l.Element
 		for _, step := range steps {
@@ -238,7 +245,7 @@ func (l *Layer) own(c Class) []Object {
 				}
 			}
 			if o.ShortName = o.Element.ShortName(); o.ShortName != "" {
-				out = append(out, o)
+				out = append(out, owned{o, e})
 			}
 		}
 	}
@@ -251,7 +258,7 @@ func (l *Layer) own(c Class) []Object {
 func (l *Layer) resolve() {
 	switch l.state {
 	case 1:
-		l.db.warn("%s %s inherits from itself through its parents", l.Kind, l.ShortName)
+		l.db.warn(l.Element, "%s %s inherits from itself through its parents", l.Kind, l.ShortName)
 		return
 	case 2:
 		return
@@ -267,12 +274,12 @@ func (l *Layer) resolve() {
 		for _, o := range l.own(c) {
 			if at, twice := names[o.ShortName]; twice {
 				if seen[at].Element != o.Element {
-					l.db.warn("%s %s defines the %s %s more than once; the first one is used", l.Kind, l.ShortName, c, o.ShortName)
+					l.db.warn(o.at, "%s %s defines the %s %s more than once; the first one is used", l.Kind, l.ShortName, c, o.ShortName)
 				}
 				continue
 			}
 			names[o.ShortName] = len(seen)
-			seen = append(seen, o)
+			seen = append(seen, o.Object)
 		}
 		// one level of parents after the other: the objects of a level
 		// do not replace those of a more special one
@@ -298,7 +305,7 @@ func (l *Layer) resolve() {
 					if _, has := names[o.ShortName]; has {
 						if at, same := added[o.ShortName]; same && seen[at].Element != o.Element {
 							// the same object on two ways is one object; two objects are not allowed
-							l.db.warn("%s %s inherits two objects %s of the class %s from layers of the same level (%s and %s); the first one is used",
+							l.db.warn(p.ref, "%s %s inherits two objects %s of the class %s from layers of the same level (%s and %s); the first one is used",
 								l.Kind, l.ShortName, o.ShortName, c, seen[at].Layer.ShortName, o.Layer.ShortName)
 						}
 						continue

@@ -108,7 +108,9 @@ it resolves what connects the data:
 
 `Database.Warnings` lists what is wrong with the data without keeping it from being read: links
 that lead nowhere, two objects of one name inherited from layers of the same level, names that
-are not unique.
+are not unique. A `Warning` names the file and the element it is about (the link, the
+`PARENT-REF`, the layer), so that a program can show the place; `String` writes it in one line.
+The first 200 are kept, and `Database.SkippedWarnings` says how many more there were.
 
 The library prints nothing and logs nothing by default. `SetLogger` takes a logger of `log/slog`:
 ```go

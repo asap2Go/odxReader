@@ -649,13 +649,13 @@ func TestFlashWarnings(t *testing.T) {
 		want  []string
 	}{
 		"a session that is not there": {change(flash, `<SESSION-SNREF SHORT-NAME="S_Full"/>`, `<SESSION-SNREF SHORT-NAME="S_Gone"/>`),
-			[]string{"ECU-MEM-CONNECTOR EMC_Demo: SESSION-DESC SD_Full names the session S_Gone, which ECU-MEM EM_Demo does not have"}},
+			[]string{"FL_Demo.odx-f: ECU-MEM-CONNECTOR EMC_Demo: SESSION-DESC SD_Full names the session S_Gone, which ECU-MEM EM_Demo does not have"}},
 		"a job and a service that are not there": {change(change(flash, `<DIAG-COMM-SNREF SHORT-NAME="FlashJob"/>`, `<DIAG-COMM-SNREF SHORT-NAME="OtherJob"/>`),
 			`"ReadHardwareVersion"`, `"ReadNothing"`),
-			[]string{"ECU-MEM-CONNECTOR EMC_Demo: SESSION-DESC SD_Full names the service or job OtherJob, which none of its layers has",
-				"ECU-MEM-CONNECTOR EMC_Demo: the IDENT-DESC for HardwareVersion names the service or job ReadNothing, which none of its layers has"}},
+			[]string{"FL_Demo.odx-f: ECU-MEM-CONNECTOR EMC_Demo: SESSION-DESC SD_Full names the service or job OtherJob, which none of its layers has",
+				"FL_Demo.odx-f: ECU-MEM-CONNECTOR EMC_Demo: the IDENT-DESC for HardwareVersion names the service or job ReadNothing, which none of its layers has"}},
 		"a connector to something that is no ECU-MEM": {change(flash, `<ECU-MEM-REF ID-REF="EM_Demo"/>`, `<ECU-MEM-REF ID-REF="S_Full"/>`),
-			[]string{"ECU-MEM-CONNECTOR EMC_Demo: its ECU-MEM-REF leads to SESSION, which is no ECU-MEM"}},
+			[]string{"FL_Demo.odx-f: ECU-MEM-CONNECTOR EMC_Demo: its ECU-MEM-REF leads to SESSION, which is no ECU-MEM"}},
 		"a data block that is not there": {change(flash, `<DATABLOCK-REF ID-REF="DB_Code"/>`, `<DATABLOCK-REF ID-REF="DB_Gone"/>`),
 			[]string{"DATABLOCK-REF"}},
 	} {
@@ -664,7 +664,7 @@ func TestFlashWarnings(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		got := db.Warnings()
+		got := texts(db.Warnings())
 		same := len(got) == len(c.want)
 		for i := 0; same && i < len(got); i++ {
 			// the warning about a link is the one of all links: only its subject is checked here
@@ -699,7 +699,7 @@ func TestFlashWarnings(t *testing.T) {
 	if db, err = build([]document{{name: "FL_Demo.odx-f", data: flash}}); err != nil {
 		t.Fatal(err)
 	}
-	if w := db.Warnings(); len(w) != 2 || !strings.Contains(w[0], "LAYER-REF") || !strings.Contains(w[1], "ALL-VARIANT-REF") || len(db.MemConnectors()[0].Layers()) != 0 {
+	if w := db.Warnings(); len(w) != 2 || w[0].Element.Name != "LAYER-REF" || w[1].Element.Name != "ALL-VARIANT-REF" || len(db.MemConnectors()[0].Layers()) != 0 {
 		t.Errorf("the flash file alone: %q", w)
 	}
 }

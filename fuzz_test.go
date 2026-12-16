@@ -105,11 +105,12 @@ func FuzzRead(f *testing.F) {
 			t.Fatalf("read once and refused the second time: %v", err)
 		}
 		first, second := db.Warnings(), again.Warnings()
-		if len(first) != len(second) {
-			t.Fatalf("%d warnings, then %d", len(first), len(second))
+		if len(first) != len(second) || db.SkippedWarnings() != again.SkippedWarnings() {
+			t.Fatalf("%d warnings, then %d", len(first)+db.SkippedWarnings(), len(second)+again.SkippedWarnings())
 		}
 		for i := range first {
-			if first[i] != second[i] {
+			// the elements are those of two readings: their places are compared
+			if first[i].String() != second[i].String() || first[i].Element.path() != second[i].Element.path() {
 				t.Fatalf("warning %d: %q, then %q", i, first[i], second[i])
 			}
 		}

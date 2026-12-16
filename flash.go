@@ -397,7 +397,7 @@ func (db *Database) checkFlash() {
 		mem := c.ECUMem()
 		if mem == nil {
 			if target := db.Target(c.Element.Child("ECU-MEM-REF")); target != nil {
-				db.warn("ECU-MEM-CONNECTOR %s: its ECU-MEM-REF leads to %s, which is no ECU-MEM", c.ShortName, target.Name)
+				db.warn(c.Element.Child("ECU-MEM-REF"), "ECU-MEM-CONNECTOR %s: its ECU-MEM-REF leads to %s, which is no ECU-MEM", c.ShortName, target.Name)
 			}
 			continue
 		}
@@ -412,16 +412,16 @@ func (db *Database) checkFlash() {
 		}
 		for _, d := range c.SessionDescs() {
 			if d.Session() == nil {
-				db.warn("ECU-MEM-CONNECTOR %s: SESSION-DESC %s names the session %s, which ECU-MEM %s does not have",
+				db.warn(d.Element, "ECU-MEM-CONNECTOR %s: SESSION-DESC %s names the session %s, which ECU-MEM %s does not have",
 					c.ShortName, d.ShortName, d.Element.Child("SESSION-SNREF").Attr("SHORT-NAME"), mem.ShortName)
 			}
 			if name := d.DiagCommName(); name != "" && !known(name) {
-				db.warn("ECU-MEM-CONNECTOR %s: SESSION-DESC %s names the service or job %s, which none of its layers has", c.ShortName, d.ShortName, name)
+				db.warn(d.Element, "ECU-MEM-CONNECTOR %s: SESSION-DESC %s names the service or job %s, which none of its layers has", c.ShortName, d.ShortName, name)
 			}
 		}
 		for _, d := range c.IdentDescs() {
 			if !known(d.DiagComm) {
-				db.warn("ECU-MEM-CONNECTOR %s: the IDENT-DESC for %s names the service or job %s, which none of its layers has", c.ShortName, d.Ident, d.DiagComm)
+				db.warn(d.Element, "ECU-MEM-CONNECTOR %s: the IDENT-DESC for %s names the service or job %s, which none of its layers has", c.ShortName, d.Ident, d.DiagComm)
 			}
 		}
 	}

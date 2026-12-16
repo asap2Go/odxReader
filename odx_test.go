@@ -314,22 +314,34 @@ func group(name, service, parent string) string {
 	return s + `</FUNCTIONAL-GROUP>`
 }
 
+// texts returns warnings the way String writes them.
+func texts(warnings []Warning) []string {
+	out := make([]string, len(warnings))
+	for i, w := range warnings {
+		out[i] = w.String()
+	}
+	return out
+}
+
 // What is wrong with the data and does not keep it from being read is a
-// warning.
+// warning, about the element where it is.
 func TestWarnings(t *testing.T) {
 	for name, c := range map[string]struct {
 		layers string
 		want   []string
+		at     []string // the names of the elements of the warnings
 	}{
 		"two objects of one name from parents of the same level": {
 			`<FUNCTIONAL-GROUPS>` + group("FG_A", "Read", "") + group("FG_B", "Read", "") + `</FUNCTIONAL-GROUPS>
 			 <BASE-VARIANTS><BASE-VARIANT ID="BV"><SHORT-NAME>BV</SHORT-NAME><PARENT-REFS><PARENT-REF ID-REF="FG_A"/><PARENT-REF ID-REF="FG_B"/></PARENT-REFS></BASE-VARIANT></BASE-VARIANTS>`,
-			[]string{"BASE-VARIANT BV inherits two objects Read of the class DIAG-COMM from layers of the same level (FG_A and FG_B); the first one is used"}},
+			[]string{"a.odx-d: BASE-VARIANT BV inherits two objects Read of the class DIAG-COMM from layers of the same level (FG_A and FG_B); the first one is used"},
+			[]string{"PARENT-REF"}},
 		"a layer that inherits from itself": {
 			`<FUNCTIONAL-GROUPS>` + group("FG_A", "Read", "FG_B") + group("FG_B", "Write", "FG_A") + `</FUNCTIONAL-GROUPS>`,
-			[]string{"FUNCTIONAL-GROUP FG_A inherits from FUNCTIONAL-GROUP FG_B, which is not allowed for these kinds of layer; it is read as written",
-				"FUNCTIONAL-GROUP FG_B inherits from FUNCTIONAL-GROUP FG_A, which is not allowed for these kinds of layer; it is read as written",
-				"FUNCTIONAL-GROUP FG_A inherits from itself through its parents"}},
+			[]string{"a.odx-d: FUNCTIONAL-GROUP FG_A inherits from FUNCTIONAL-GROUP FG_B, which is not allowed for these kinds of layer; it is read as written",
+				"a.odx-d: FUNCTIONAL-GROUP FG_B inherits from FUNCTIONAL-GROUP FG_A, which is not allowed for these kinds of layer; it is read as written",
+				"a.odx-d: FUNCTIONAL-GROUP FG_A inherits from itself through its parents"},
+			[]string{"PARENT-REF", "PARENT-REF", "FUNCTIONAL-GROUP"}},
 		"links that lead nowhere": {
 			`<FUNCTIONAL-GROUPS><FUNCTIONAL-GROUP ID="FG"><SHORT-NAME>FG</SHORT-NAME>
 			   <DIAG-COMMS><DIAG-SERVICE ID="DS"><SHORT-NAME>Read</SHORT-NAME><REQUEST-REF ID-REF="RQ"/></DIAG-SERVICE><DIAG-COMM-REF ID-REF="DS_Other" DOCREF="Elsewhere" DOCTYPE="LAYER"/></DIAG-COMMS>
@@ -340,30 +352,45 @@ func TestWarnings(t *testing.T) {
 				"a.odx-d: DIAG-COMM-REF in DIAG-LAYER-CONTAINER C / FUNCTIONAL-GROUP FG / DIAG-COMMS leads nowhere: there is no diagnostic layer Elsewhere",
 				"a.odx-d: PARENT-REF in DIAG-LAYER-CONTAINER C / FUNCTIONAL-GROUP FG / PARENT-REFS leads nowhere: there is no DIAG-LAYER-CONTAINER X",
 				`a.odx-d: PARENT-REF in DIAG-LAYER-CONTAINER C / FUNCTIONAL-GROUP FG / PARENT-REFS leads nowhere: DOCTYPE "PAPER" is not known`,
-				"FUNCTIONAL-GROUP FG: a PARENT-REF leads to DIAG-SERVICE, which is no diagnostic layer",
-				"FUNCTIONAL-GROUP FG: an IMPORT-REF leads to FUNCTIONAL-GROUP FG; only shared data can be imported"}},
+				"a.odx-d: FUNCTIONAL-GROUP FG: a PARENT-REF leads to DIAG-SERVICE, which is no diagnostic layer",
+				"a.odx-d: FUNCTIONAL-GROUP FG: an IMPORT-REF leads to FUNCTIONAL-GROUP FG; only shared data can be imported"},
+			[]string{"REQUEST-REF", "DIAG-COMM-REF", "PARENT-REF", "PARENT-REF", "PARENT-REF", "IMPORT-REF"}},
 		"an object twice in a layer, and two layers of one name": {
 			`<FUNCTIONAL-GROUPS><FUNCTIONAL-GROUP ID="FG"><SHORT-NAME>FG</SHORT-NAME><DIAG-COMMS>
 			   <DIAG-SERVICE ID="DS1"><SHORT-NAME>Read</SHORT-NAME></DIAG-SERVICE><SINGLE-ECU-JOB ID="DS2"><SHORT-NAME>Read</SHORT-NAME></SINGLE-ECU-JOB></DIAG-COMMS></FUNCTIONAL-GROUP>
 			 <FUNCTIONAL-GROUP ID="FG2"><SHORT-NAME>FG</SHORT-NAME></FUNCTIONAL-GROUP></FUNCTIONAL-GROUPS>`,
-			[]string{"2 diagnostic layers have the name FG; a link to it leads to the one in a.odx-d",
-				"FUNCTIONAL-GROUP FG defines the DIAG-COMM Read more than once; the first one is used"}},
+			[]string{"a.odx-d: 2 diagnostic layers have the name FG; a link to it leads to the one in a.odx-d",
+				"a.odx-d: FUNCTIONAL-GROUP FG defines the DIAG-COMM Read more than once; the first one is used"},
+			[]string{"FUNCTIONAL-GROUP", "SINGLE-ECU-JOB"}},
 	} {
 		db, err := build([]document{{name: "a.odx-d", data: wrap("C", c.layers)}})
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if got := db.Warnings(); !reflect.DeepEqual(got, c.want) {
+		if got := texts(db.Warnings()); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %q\nwant %q", name, got, c.want)
 		}
+		var at []string
+		for _, w := range db.Warnings() {
+			if w.File != "a.odx-d" || db.FileOf(w.Element) != db.Files[0] || strings.HasPrefix(w.Message, "a.odx-d") {
+				t.Errorf("%s: the warning %q is about %s in %s", name, w.Message, w.Element.Name, w.File)
+			}
+			at = append(at, w.Element.Name)
+		}
+		if !reflect.DeepEqual(at, c.at) {
+			t.Errorf("%s: warnings about %q, want %q", name, at, c.at)
+		}
+	}
+	if w := (Warning{Message: "about no file"}); w.String() != "about no file" {
+		t.Errorf("a warning without a file: %s", w)
 	}
 	// the files of the demo without the one a link leads into
 	db, err := ReadFiles(testFiles[0], testFiles[2], testFiles[3])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"PR_Demo.odx-d: COMPARAM-SPEC-REF in DIAG-LAYER-CONTAINER PR_Demo / PROTOCOL PR_Demo leads nowhere: there is no COMPARAM-SPEC CPS_Demo"}; !reflect.DeepEqual(db.Warnings(), want) {
+	if want := []string{"PR_Demo.odx-d: COMPARAM-SPEC-REF in DIAG-LAYER-CONTAINER PR_Demo / PROTOCOL PR_Demo leads nowhere: there is no COMPARAM-SPEC CPS_Demo"}; !reflect.DeepEqual(texts(db.Warnings()), want) {
 		t.Errorf("without the communication parameters: %q", db.Warnings())
 	}
 	// more warnings than are kept
@@ -372,8 +399,8 @@ func TestWarnings(t *testing.T) {
 		many.WriteString(`<X-REF ID-REF="nothing"/>`)
 	}
 	db, err = build([]document{{name: "a.odx-d", data: wrap("C", `<SDGS>`+many.String()+`</SDGS>`)}})
-	if w := db.Warnings(); err != nil || len(w) != maxWarnings+1 || w[maxWarnings] != "5 more warnings" {
-		t.Errorf("many warnings: %v, %d", err, len(w))
+	if w := db.Warnings(); err != nil || len(w) != maxWarnings || db.SkippedWarnings() != 5 || w[maxWarnings-1].Element.Name != "X-REF" {
+		t.Errorf("many warnings: %v, %d kept, %d skipped", err, len(w), db.SkippedWarnings())
 	}
 }
 
@@ -403,7 +430,7 @@ func TestLinkWithoutFile(t *testing.T) {
 		"user.odx-d: B-REF in DIAG-LAYER-CONTAINER User / PROTOCOL P / SDGS leads nowhere: user.odx-d has no element with the ID two",
 		"user.odx-d: C-REF in DIAG-LAYER-CONTAINER User / PROTOCOL P / SDGS leads nowhere: user.odx-d has no element with the ID none",
 		"user.odx-d: D-REF in DIAG-LAYER-CONTAINER User / PROTOCOL P / SDGS leads nowhere: user.odx-d has no element with the ID one",
-	}; !reflect.DeepEqual(db.Warnings(), want) {
+	}; !reflect.DeepEqual(texts(db.Warnings()), want) {
 		t.Errorf("warnings %q", db.Warnings())
 	}
 }
