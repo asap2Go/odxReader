@@ -1,5 +1,7 @@
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/96885a52a99a4e86811f3b8272e70477)](https://app.codacy.com/gh/asap2Go/odxReader/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
+[![Codacy Badge](https://app.codacy.com/project/badge/Coverage/96885a52a99a4e86811f3b8272e70477)](https://app.codacy.com/gh/asap2Go/odxReader/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_coverage)
 [![Build and Test](https://github.com/asap2Go/odxReader/actions/workflows/test.yml/badge.svg)](https://github.com/asap2Go/odxReader/actions/workflows/test.yml)
-[![CodeQL](https://github.com/asap2Go/odxReader/actions/workflows/codeql-analysis.yml/badge.svg)](https://github.com/asap2Go/odxReader/actions/workflows/codeql-analysis.yml)
+[![CodeQL](https://github.com/asap2Go/odxReader/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/asap2Go/odxReader/actions/workflows/github-code-scanning/codeql)
 [![Go Reference](https://pkg.go.dev/badge/github.com/asap2Go/odxReader.svg)](https://pkg.go.dev/github.com/asap2Go/odxReader)
 
 # odxReader
@@ -256,8 +258,10 @@ Not done yet:
 - On GitHub every pushed commit is built, vetted and tested with the race detector on Linux and
   Windows, and the licences of what the module is built from are checked (`test.yml`). For
   `main` the coverage of the tests is measured and shown in the summary of the run
-  (`codacy-coverage.yml`), and the code is scanned by CodeQL, DevSkim and Codacy. The two Codacy
-  workflows send their results once the repository has the secret `CODACY_PROJECT_TOKEN`.
+  (`codacy-coverage.yml`), and the code is scanned by DevSkim and Codacy, next to the CodeQL scan
+  that GitHub runs by itself (its default setup; a CodeQL workflow of the repository cannot be
+  used next to it). The two Codacy workflows send their results only where the repository has the
+  secret `CODACY_PROJECT_TOKEN`.
 - Fuzzing, one target at a time: `go test -run '^$' -fuzz='^FuzzRead$' -fuzztime=10m`. `tools/fuzz.sh` and
   `tools/fuzz.ps1` run all targets one after the other, each for one minute or for the time given
   (`tools/fuzz.sh 10s`). With `-keep` (`-Keep`) the inputs a run collects are written to
