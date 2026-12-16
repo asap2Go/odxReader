@@ -379,9 +379,10 @@ func TestFlashLimits(t *testing.T) {
 		"a segment of a stream without its end":            {"BINARY", bin, segments(segment("S", "0", "", "")), "DATABLOCK B: SEGMENT S: neither SOURCE-END-ADDRESS nor UNCOMPRESSED-SIZE is given"},
 		"an offset without a direction":                    {"BINARY", bin, `<TARGET-ADDR-OFFSET/>`, "DATABLOCK B: TARGET-ADDR-OFFSET gives no offset"},
 		"an offset without a number":                       {"BINARY", bin, `<TARGET-ADDR-OFFSET><POSITIVE-OFFSET/></TARGET-ADDR-OFFSET>`, "DATABLOCK B: POSITIVE-OFFSET is empty"},
-		"an offset that leads out of the addresses":        {"INTEL-HEX", one, `<TARGET-ADDR-OFFSET><POSITIVE-OFFSET>FFFFFFFF</POSITIVE-OFFSET></TARGET-ADDR-OFFSET>`, "DATABLOCK B: segment 1 at 200: with the offset of the block it lies outside the addresses of 32 bits"},
+		"an offset of more than 63 bits":                   {"INTEL-HEX", one, `<TARGET-ADDR-OFFSET><POSITIVE-OFFSET>8000000000000000</POSITIVE-OFFSET></TARGET-ADDR-OFFSET>`, "DATABLOCK B: POSITIVE-OFFSET 8000000000000000 is larger than 63 bits"},
+		"an offset that is no number":                      {"INTEL-HEX", one, `<TARGET-ADDR-OFFSET><NEGATIVE-OFFSET>-1</NEGATIVE-OFFSET></TARGET-ADDR-OFFSET>`, `DATABLOCK B: NEGATIVE-OFFSET "-1" is no hexadecimal number`},
 		"an offset that leads out of the addresses, by name": {"INTEL-HEX", one, segments(segment("S", "0200", "+4", "")) + `<TARGET-ADDR-OFFSET><NEGATIVE-OFFSET>201</NEGATIVE-OFFSET></TARGET-ADDR-OFFSET>`,
-			"DATABLOCK B: SEGMENT S: with the offset of the block it lies outside the addresses of 32 bits"},
+			"DATABLOCK B: SEGMENT S: with the offset of the block it lies outside the addresses of 64 bits"},
 		"a format that the standard does not have": {"OTHER", bin, "", `DATABLOCK B: FLASHDATA D: the format "OTHER" is not known`},
 	} {
 		data := flashFile(c.format, c.data, c.block)

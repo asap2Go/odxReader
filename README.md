@@ -197,7 +197,10 @@ A flash file (`.odx-f`) says what can be programmed into an ECU. The library giv
     one at address 0. For binary data the segments of the file take their bytes from the stream
     one after the other.
   - **Addresses.** `TARGET-ADDR-OFFSET` of the block is added to every address
-    (`Segment.Address`; `Segment.SourceAddress` is the one of the data). Addresses have 32 bits.
+    (`Segment.Address`; `Segment.SourceAddress` is the one of the data). Addresses, sizes and
+    the ranges of filters, segments, checksums and the memory have up to 64 bits, and the offset
+    up to 63 and a sign. The records of Intel HEX and S-records have addresses of 32 bits; the
+    offset of a block can move their data beyond.
   - **Errors.** Data that gives an address twice, a record with a wrong checksum, a segment over
     a gap or without a byte at its first address, a compressed size that is not the number of
     bytes, more bytes asked for than the data has: `Segments` returns an error that names the

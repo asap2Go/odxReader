@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -235,11 +236,11 @@ type Segment struct {
 	ShortName string
 	// SourceAddress is the address in the flash data; Address the one in
 	// the ECU, which differs by the offset of the data block.
-	SourceAddress uint32
-	Address       uint32
+	SourceAddress uint64
+	Address       uint64
 	// UncompressedSize is the number of bytes the segment takes in the
 	// ECU. Data is what is transferred: fewer bytes if it is compressed.
-	UncompressedSize uint32
+	UncompressedSize uint64
 	Data             []byte
 	// Method says how Data is encrypted or compressed: what the segment
 	// says, otherwise what its flash data says.
@@ -247,55 +248,49 @@ type Segment struct {
 	Element *Element
 }
 
-// span is a range of addresses of the source or of byte offsets, both
-// ends included.
-type span struct{ start, end uint64 }
-
 // AddressRange is a range of addresses, or of offsets into binary
-// data. End is the last one that belongs to it.
-type AddressRange struct{ Start, End uint32 }
+// data. End is the last one that belongs to it, so that a range can
+// reach the last address of 64 bits.
+type AddressRange struct{ Start, End uint64 }
 
 // Filters returns the parts of the flash data the block uses, as the
 // file gives them: ranges of addresses for data with addresses, of
 // offsets for binary data. Without filters a block uses all of it.
 func (b *DataBlock) Filters() ([]AddressRange, error) {
-	spans, err := b.filters()
-	out := make([]AddressRange, len(spans))
-	for i, s := range spans {
-		out[i] = AddressRange{uint32(s.start), uint32(s.end)}
-	}
-	return out, err
-}
-
-func (b *DataBlock) filters() ([]span, error) {
-	var out []span
+	var out []AddressRange
 	for i, e := range b.Element.Child("FILTERS").All("FILTER") {
 		start, end, err := addressRange(e, "FILTER-START", "FILTER-END", "FILTER-SIZE")
 		if err != nil {
 			return nil, fmt.Errorf("FILTER %d: %w", i+1, err)
 		}
-		out = append(out, span{uint64(start), uint64(end)})
+		out = append(out, AddressRange{start, end})
 	}
 	return out, nil
 }
 
 // TargetOffset returns what is added to the addresses of the flash
 // data to get the addresses in the ECU; it is negative if they are
-// lower there.
+// lower there. An offset needs a bit for its sign, so it has at most 63
+// bits of its own.
 func (b *DataBlock) TargetOffset() (int64, error) {
 	e := b.Element.Child("TARGET-ADDR-OFFSET")
 	if e == nil {
 		return 0, nil
 	}
-	if positive := e.Child("POSITIVE-OFFSET"); positive != nil {
-		n, err := hexNumber(positive)
-		return int64(n), err
+	offset, sign := e.Child("POSITIVE-OFFSET"), int64(1)
+	if offset == nil {
+		if offset, sign = e.Child("NEGATIVE-OFFSET"), -1; offset == nil {
+			return 0, fmt.Errorf("TARGET-ADDR-OFFSET gives no offset")
+		}
 	}
-	n, err := hexNumber(e.Child("NEGATIVE-OFFSET"))
-	if err != nil && e.Child("NEGATIVE-OFFSET") == nil {
-		err = fmt.Errorf("TARGET-ADDR-OFFSET gives no offset")
+	n, err := hexNumber(offset)
+	if err != nil {
+		return 0, err
 	}
-	return -int64(n), err
+	if n > math.MaxInt64 {
+		return 0, fmt.Errorf("%s %s is larger than 63 bits", offset.Name, strings.TrimSpace(offset.Text))
+	}
+	return sign * int64(n), nil
 }
 
 // Segments returns what is programmed for the block, in the order in
@@ -323,7 +318,7 @@ func (b *DataBlock) segments() ([]Segment, error) {
 		}
 		return nil, fmt.Errorf("its FLASHDATA-REF leads to no flash data")
 	}
-	filters, err := b.filters()
+	filters, err := b.Filters()
 	if err != nil {
 		return nil, err
 	}
@@ -377,13 +372,23 @@ func (b *DataBlock) segments() ([]Segment, error) {
 		if s.Method == (TypedValue{}) {
 			s.Method = flash.Method
 		}
-		first := int64(s.SourceAddress) + offset
-		if first < 0 || first+int64(s.UncompressedSize)-1 > maxAddress {
-			return nil, fmt.Errorf("%s: with the offset of the block it lies outside the addresses of 32 bits", s.label(i))
+		first, ok := shift(s.SourceAddress, offset)
+		if !ok || s.UncompressedSize-1 > math.MaxUint64-first {
+			return nil, fmt.Errorf("%s: with the offset of the block it lies outside the addresses of 64 bits", s.label(i))
 		}
-		s.Address = uint32(first)
+		s.Address = first
 	}
 	return segments, nil
+}
+
+// shift adds an offset to an address; ok is false if the result is below
+// address 0 or beyond the last address of 64 bits.
+func shift(address uint64, offset int64) (shifted uint64, ok bool) {
+	if offset < 0 {
+		by := uint64(-offset) // an offset has at most 63 bits, see TargetOffset
+		return address - by, address >= by
+	}
+	return address + uint64(offset), address <= math.MaxUint64-uint64(offset)
 }
 
 // label names a segment in an error.
@@ -395,15 +400,15 @@ func (s *Segment) label(index int) string {
 }
 
 // filtered returns the parts of the pieces that lie in one of the
-// spans; all pieces if there is no span.
-func filtered(pieces []piece, spans []span) []piece {
-	if len(spans) == 0 {
+// ranges; all pieces if there is no range.
+func filtered(pieces []piece, ranges []AddressRange) []piece {
+	if len(ranges) == 0 {
 		return pieces
 	}
 	var out []piece
 	for _, p := range pieces {
-		for _, s := range spans {
-			if part, ok := cut(p, s); ok {
+		for _, r := range ranges {
+			if part, ok := cut(p, r); ok {
 				out = append(out, part)
 			}
 		}
@@ -411,18 +416,18 @@ func filtered(pieces []piece, spans []span) []piece {
 	return out
 }
 
-// cut returns the part of a piece inside a span.
-func cut(p piece, s span) (piece, bool) {
+// cut returns the part of a piece inside a range.
+func cut(p piece, r AddressRange) (piece, bool) {
 	last := p.address + uint64(len(p.data)) - 1
-	if len(p.data) == 0 || last < s.start || p.address > s.end {
+	if len(p.data) == 0 || last < r.Start || p.address > r.End {
 		return piece{}, false
 	}
 	from, to := p.address, last
-	if from < s.start {
-		from = s.start
+	if from < r.Start {
+		from = r.Start
 	}
-	if to > s.end {
-		to = s.end
+	if to > r.End {
+		to = r.End
 	}
 	return piece{from, p.data[from-p.address : to-p.address+1]}, true
 }
@@ -467,6 +472,17 @@ func joined(pieces []piece) ([]piece, error) {
 	return out, nil
 }
 
+// segmentRange reads the range of addresses of a SEGMENT. The number of
+// its bytes has to fit into 64 bits, which it does not for a range over
+// every address of 64 bits.
+func segmentRange(e *Element) (start, end uint64, err error) {
+	start, end, err = addressRange(e, "SOURCE-START-ADDRESS", "SOURCE-END-ADDRESS", "UNCOMPRESSED-SIZE")
+	if err == nil && end-start == math.MaxUint64 {
+		err = fmt.Errorf("from %X to %X are more bytes than 64 bits can count", start, end)
+	}
+	return start, end, err
+}
+
 // addressed cuts data with addresses into segments. Every defined
 // segment takes the bytes of its range of addresses, which have to be
 // one run that starts at the first address of the segment.
@@ -474,19 +490,19 @@ func addressed(runs []piece, defined []*Element) ([]Segment, error) {
 	var out []Segment
 	if len(defined) == 0 {
 		for _, r := range runs {
-			out = append(out, Segment{SourceAddress: uint32(r.address), UncompressedSize: uint32(len(r.data)), Data: r.data})
+			out = append(out, Segment{SourceAddress: r.address, UncompressedSize: uint64(len(r.data)), Data: r.data})
 		}
 		return out, nil
 	}
 	for _, e := range defined {
 		name := "SEGMENT " + e.ShortName()
-		start, end, err := addressRange(e, "SOURCE-START-ADDRESS", "SOURCE-END-ADDRESS", "UNCOMPRESSED-SIZE")
+		start, end, err := segmentRange(e)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		var parts []piece
 		for _, r := range runs {
-			if part, ok := cut(r, span{uint64(start), uint64(end)}); ok {
+			if part, ok := cut(r, AddressRange{start, end}); ok {
 				parts = append(parts, part)
 			}
 		}
@@ -495,7 +511,7 @@ func addressed(runs []piece, defined []*Element) ([]Segment, error) {
 			return nil, fmt.Errorf("%s: the data has no byte from %X to %X", name, start, end)
 		case len(parts) > 1:
 			return nil, fmt.Errorf("%s: the data from %X to %X has a gap behind %X", name, start, end, parts[0].address+uint64(len(parts[0].data))-1)
-		case parts[0].address != uint64(start):
+		case parts[0].address != start:
 			return nil, fmt.Errorf("%s: the data has no byte at its first address %X", name, start)
 		}
 		if compressed := e.Child("COMPRESSED-SIZE"); compressed != nil {
@@ -503,7 +519,7 @@ func addressed(runs []piece, defined []*Element) ([]Segment, error) {
 			if !ok {
 				return nil, fmt.Errorf("%s: COMPRESSED-SIZE %q is no size", name, compressed.Text)
 			}
-			if uint64(declared) != uint64(len(parts[0].data)) {
+			if declared != uint64(len(parts[0].data)) {
 				return nil, fmt.Errorf("%s: COMPRESSED-SIZE is %d, the data from %X to %X has %d bytes", name, declared, start, end, len(parts[0].data))
 			}
 		}
@@ -519,21 +535,21 @@ func addressed(runs []piece, defined []*Element) ([]Segment, error) {
 // every filter is a segment at its offset. (The standard lets those
 // segments take their bytes from the stream too, which gives the same
 // while no filter reaches past the data, and an error when one does.)
-func streamed(data []byte, filters []span, defined []*Element) ([]Segment, error) {
+func streamed(data []byte, filters []AddressRange, defined []*Element) ([]Segment, error) {
 	var out []Segment
 	if len(defined) == 0 {
 		if len(filters) == 0 {
 			if len(data) > 0 {
-				out = append(out, Segment{UncompressedSize: uint32(len(data)), Data: data})
+				out = append(out, Segment{UncompressedSize: uint64(len(data)), Data: data})
 			}
 			return out, nil
 		}
 		for i, f := range filters {
-			if f.end >= uint64(len(data)) {
-				return nil, fmt.Errorf("FILTER %d: it reaches to the offset %X, the data has %d bytes", i+1, f.end, len(data))
+			if f.End >= uint64(len(data)) {
+				return nil, fmt.Errorf("FILTER %d: it reaches to the offset %X, the data has %d bytes", i+1, f.End, len(data))
 			}
-			part := data[f.start : f.end+1 : f.end+1]
-			out = append(out, Segment{SourceAddress: uint32(f.start), UncompressedSize: uint32(len(part)), Data: part})
+			part := data[f.Start : f.End+1 : f.End+1]
+			out = append(out, Segment{SourceAddress: f.Start, UncompressedSize: uint64(len(part)), Data: part})
 		}
 		return out, nil
 	}
@@ -548,17 +564,17 @@ func streamed(data []byte, filters []span, defined []*Element) ([]Segment, error
 	}
 	for _, e := range defined {
 		name := "SEGMENT " + e.ShortName()
-		start, end, err := addressRange(e, "SOURCE-START-ADDRESS", "SOURCE-END-ADDRESS", "UNCOMPRESSED-SIZE")
+		start, end, err := segmentRange(e)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		count := uint64(end-start) + 1
+		count := end - start + 1
 		if compressed := e.Child("COMPRESSED-SIZE"); compressed != nil {
 			declared, ok := size(compressed)
 			if !ok {
 				return nil, fmt.Errorf("%s: COMPRESSED-SIZE %q is no size", name, compressed.Text)
 			}
-			count = uint64(declared)
+			count = declared
 		}
 		if count > uint64(len(stream)) {
 			return nil, fmt.Errorf("%s: it takes %d bytes, the data has %d left", name, count, len(stream))

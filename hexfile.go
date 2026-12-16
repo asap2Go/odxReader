@@ -13,9 +13,11 @@ type piece struct {
 	data    []byte
 }
 
-// maxAddress is the last address flash data may have: the standard
-// keeps addresses to 32 bits.
-const maxAddress = 1<<32 - 1
+// maxRecordAddress is the last address the records of Intel HEX and
+// S-records can give: their addresses have 32 bits. A record that runs
+// past it is refused rather than wrapped around to address 0. With the
+// offset of a data block the data can still lie beyond 32 bits.
+const maxRecordAddress = 1<<32 - 1
 
 // lines calls f for every line of a text that is not empty, without
 // the blanks around it. A final Ctrl-Z of DOS is no line.
@@ -76,7 +78,7 @@ func parseIntelHex(text []byte) ([]piece, error) {
 				return nil
 			}
 			address := base + offset
-			if address+uint64(len(data))-1 > maxAddress {
+			if address+uint64(len(data))-1 > maxRecordAddress {
 				return fmt.Errorf("the record runs past the last address")
 			}
 			pieces = append(pieces, piece{address, data})
@@ -150,7 +152,7 @@ func parseSRecords(text []byte) ([]piece, error) {
 		if len(data) == 0 {
 			return nil
 		}
-		if address+uint64(len(data))-1 > maxAddress {
+		if address+uint64(len(data))-1 > maxRecordAddress {
 			return fmt.Errorf("the record runs past the last address")
 		}
 		pieces = append(pieces, piece{address, data})

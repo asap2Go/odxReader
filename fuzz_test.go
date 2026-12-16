@@ -129,8 +129,8 @@ func FuzzSegments(f *testing.F) {
 	f.Add([]byte{0xFF, 0xF0, 4, 1, 2, 3, 4, 0xFF, 0xF4, 2, 5, 6}, uint8(3), uint32(0xFFFFFFF2), uint16(3))
 	f.Fuzz(func(t *testing.T, raw []byte, kind uint8, first uint32, length uint16) {
 		last := uint64(first) + uint64(length)
-		if last > maxAddress {
-			last = maxAddress
+		if last > maxRecordAddress {
+			last = maxRecordAddress
 		}
 		// bit 0 of the kind: S-records; bit 1: at the top of the addresses
 		base := uint32(0)
@@ -157,7 +157,7 @@ func FuzzSegments(f *testing.F) {
 			}
 			for i, b := range data {
 				address := uint64(base) + uint64(offset) + uint64(i)
-				if address > maxAddress {
+				if address > maxRecordAddress {
 					refused = true
 				} else if address >= uint64(first) && address <= last {
 					if _, twice := want[address]; twice {
@@ -178,16 +178,16 @@ func FuzzSegments(f *testing.F) {
 		got := map[uint64]byte{}
 		end := uint64(0)
 		for i, s := range segments {
-			if len(s.Data) == 0 || uint32(len(s.Data)) != s.UncompressedSize || s.Address != s.SourceAddress || s.ShortName != "" {
+			if len(s.Data) == 0 || uint64(len(s.Data)) != s.UncompressedSize || s.Address != s.SourceAddress || s.ShortName != "" {
 				t.Fatalf("segment %d: %+v", i, s)
 			}
-			if i > 0 && uint64(s.Address) <= end {
+			if i > 0 && s.Address <= end {
 				t.Fatalf("segment %d at %X follows one that ends before %X\n%s", i, s.Address, end, text)
 			}
 			for j, b := range s.Data {
-				got[uint64(s.Address)+uint64(j)] = b
+				got[s.Address+uint64(j)] = b
 			}
-			end = uint64(s.Address) + uint64(len(s.Data))
+			end = s.Address + uint64(len(s.Data))
 		}
 		if err == nil && !reflect.DeepEqual(got, want) {
 			t.Fatalf("%d bytes in the segments, %d in the records\n%s", len(got), len(want), text)
@@ -228,7 +228,7 @@ func FuzzFlashData(f *testing.F) {
 		total := 0
 		for i, s := range segments {
 			total += len(s.Data)
-			if uint64(len(s.Data)) > uint64(s.UncompressedSize) || uint64(s.Address)+uint64(s.UncompressedSize)-1 > maxAddress {
+			if uint64(len(s.Data)) > s.UncompressedSize || s.UncompressedSize == 0 || s.UncompressedSize-1 > math.MaxUint64-s.Address {
 				t.Fatalf("segment %d: %s", i, describe(segments)[i])
 			}
 		}

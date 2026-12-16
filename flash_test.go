@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -383,6 +384,86 @@ var (
 		sRecord(1, 0x20E, 0x30, 0x31, 0x32, 0x33), sRecord(1, 0x1FC, 0x40, 0x41, 0x42, 0x43), sRecord(9, 0)}, "\n")
 )
 
+// Addresses, sizes and offsets of up to 64 bits: in the layout of the
+// memory, in checksums, filters and segments, and in the addresses the
+// offset of a block gives data of 32 bits. What leaves 64 bits is
+// refused.
+func TestAddressesOf64Bits(t *testing.T) {
+	mem := &ECUMem{Element: snippet(t, "<ECU-MEM><PHYS-MEM><PHYS-SEGMENTS>"+
+		part("PHYS-SEGMENT", "High", "", "<START-ADDRESS>FFFF000000000000</START-ADDRESS><SIZE>281474976710656</SIZE><BLOCK-SIZE>4294967296</BLOCK-SIZE>")+
+		part("PHYS-SEGMENT", "Top", "", "<START-ADDRESS>100000000</START-ADDRESS><END-ADDRESS>FFFFFFFFFFFFFFFF</END-ADDRESS>")+
+		"</PHYS-SEGMENTS></PHYS-MEM></ECU-MEM>")}
+	physical, err := mem.PhysSegments()
+	if err != nil || len(physical) != 2 || physical[0].Start != 0xFFFF000000000000 || physical[0].End != 0xFFFFFFFFFFFFFFFF || physical[0].BlockSize != 1<<32 ||
+		physical[1].Start != 1<<32 || physical[1].End != math.MaxUint64 {
+		t.Errorf("physical segments of 64 bits: %+v, %v", physical, err)
+	}
+	session := &Session{Element: snippet(t, "<SESSION><CHECKSUMS>"+
+		part("CHECKSUM", "C", "", "<SOURCE-START-ADDRESS>0000000123456789AB</SOURCE-START-ADDRESS><UNCOMPRESSED-SIZE>16</UNCOMPRESSED-SIZE>")+"</CHECKSUMS></SESSION>")}
+	if c, err := session.Checksums(); err != nil || len(c) != 1 || c[0].Start != 0x123456789AB || c[0].End != 0x123456789BA {
+		t.Errorf("a checksum of 64 bits: %+v, %v", c, err)
+	}
+
+	filters := func(f ...string) string { return `<FILTERS>` + strings.Join(f, "") + `</FILTERS>` }
+	segments := func(s ...string) string { return `<SEGMENTS>` + strings.Join(s, "") + `</SEGMENTS>` }
+	offset := func(kind, n string) string {
+		return `<TARGET-ADDR-OFFSET><` + kind + `-OFFSET>` + n + `</` + kind + `-OFFSET></TARGET-ADDR-OFFSET>`
+	}
+	bin := "000102030405060708090A0B0C0D0E0F"
+	for name, c := range map[string]struct {
+		format, data, block string
+		want                []string
+		err                 string
+	}{
+		"data of 32 bits moved beyond them": {"INTEL-HEX", someHex, filters(filter("0200", "0203")) + offset("POSITIVE", "7FFFFFFF00000000"),
+			[]string{"200>7FFFFFFF00000200 4 10111213"}, ""},
+		"data of 32 bits moved down from beyond them": {"MOTOROLA-S", someS19, filters(filter("020E", "+2")) + offset("NEGATIVE", "0000000000000200"),
+			[]string{"20E>E 2 3031"}, ""},
+		"a filter beyond 32 bits lets nothing of 32 bits pass": {"INTEL-HEX", someHex, filters(filter("100000000", "FFFFFFFFFFFFFFFF")), nil, ""},
+		"segments of a stream at addresses of 64 bits": {"BINARY", bin, segments(segment("A", "FFFFFFFFFFFFFFF0", "+4", ""), segment("B", "FFFFFFFFFFFFFFFC", "FFFFFFFFFFFFFFFF", "")),
+			[]string{"A FFFFFFFFFFFFFFF0>FFFFFFFFFFFFFFF0 4 00010203", "B FFFFFFFFFFFFFFFC>FFFFFFFFFFFFFFFC 4 04050607"}, ""},
+		"up to the last address": {"BINARY", bin, segments(segment("A", "FFFFFFFFFFFFFFF0", "+4", "")) + offset("POSITIVE", "C"),
+			[]string{"A FFFFFFFFFFFFFFF0>FFFFFFFFFFFFFFFC 4 00010203"}, ""},
+		"an offset that leads past the last address": {"BINARY", bin, segments(segment("A", "FFFFFFFFFFFFFFF0", "+4", "")) + offset("POSITIVE", "D"), nil,
+			"DATABLOCK B: SEGMENT A: with the offset of the block it lies outside the addresses of 64 bits"},
+		"an offset whose first address is past the last one": {"BINARY", bin, segments(segment("A", "FFFFFFFFFFFFFFF0", "+4", "")) + offset("POSITIVE", "10"), nil,
+			"DATABLOCK B: SEGMENT A: with the offset of the block it lies outside the addresses of 64 bits"},
+		"a segment over every address": {"BINARY", bin, segments(segment("A", "0", "FFFFFFFFFFFFFFFF", "4")), nil,
+			"DATABLOCK B: SEGMENT A: from 0 to FFFFFFFFFFFFFFFF are more bytes than 64 bits can count"},
+		"a segment over every address, of data with addresses": {"INTEL-HEX", someHex, segments(segment("A", "0", "FFFFFFFFFFFFFFFF", "")), nil,
+			"DATABLOCK B: SEGMENT A: from 0 to FFFFFFFFFFFFFFFF are more bytes than 64 bits can count"},
+		"a size of more than 64 bits": {"BINARY", bin, segments(segment("A", "0", "+18446744073709551616", "")), nil,
+			`DATABLOCK B: SEGMENT A: UNCOMPRESSED-SIZE "18446744073709551616" is no size`},
+	} {
+		db, err := build([]document{{name: "a.odx-f", data: flashFile(c.format, c.data, c.block)}})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got, err := db.ECUMem("M").DataBlock("B").Segments()
+		switch {
+		case c.err != "":
+			if err == nil || err.Error() != c.err {
+				t.Errorf("%s:\n got %v\nwant %s", name, err, c.err)
+			}
+		case err != nil:
+			t.Errorf("%s: %v", name, err)
+		case !reflect.DeepEqual(describe(got), c.want):
+			t.Errorf("%s:\n got %q\nwant %q", name, describe(got), c.want)
+		}
+	}
+	db, err := build([]document{{name: "a.odx-f", data: flashFile("BINARY", bin, filters(filter("FFFFFFFFFFFFFFFF", "FFFFFFFFFFFFFFFF"))+offset("NEGATIVE", "7FFFFFFFFFFFFFFF"))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := db.ECUMem("M").DataBlock("B")
+	if f, err := b.Filters(); err != nil || !reflect.DeepEqual(f, []AddressRange{{math.MaxUint64, math.MaxUint64}}) {
+		t.Errorf("a filter at the last address: %v, %v", f, err)
+	}
+	if n, err := b.TargetOffset(); err != nil || n != -math.MaxInt64 {
+		t.Errorf("the largest offset down: %d, %v", n, err)
+	}
+}
+
 // How filters and segments cut the data, and what is refused.
 func TestSegmentRules(t *testing.T) {
 	filters := func(f ...string) string { return `<FILTERS>` + strings.Join(f, "") + `</FILTERS>` }
@@ -430,19 +511,19 @@ func TestSegmentRules(t *testing.T) {
 			"DATABLOCK B: SEGMENT S: neither SOURCE-END-ADDRESS nor UNCOMPRESSED-SIZE is given"},
 		"an end before the start": {"INTEL-HEX", someHex, segments(segment("S", "0200", "01FF", "")), nil,
 			"DATABLOCK B: SEGMENT S: SOURCE-END-ADDRESS 1FF lies before SOURCE-START-ADDRESS 200"},
-		"a size that runs past the last address": {"INTEL-HEX", someHex, segments(segment("S", "FFFFFFF0", "+17", "")), nil,
-			"DATABLOCK B: SEGMENT S: FFFFFFF0 with UNCOMPRESSED-SIZE 17 runs past the last address"},
-		"an address of more than 32 bits": {"INTEL-HEX", someHex, segments(segment("S", "0100000000", "+1", "")), nil,
-			"DATABLOCK B: SEGMENT S: SOURCE-START-ADDRESS 0100000000 is larger than 32 bits"},
+		"a size that runs past the last address": {"INTEL-HEX", someHex, segments(segment("S", "FFFFFFFFFFFFFFF0", "+17", "")), nil,
+			"DATABLOCK B: SEGMENT S: FFFFFFFFFFFFFFF0 with UNCOMPRESSED-SIZE 17 runs past the last address"},
+		"an address of more than 64 bits": {"INTEL-HEX", someHex, segments(segment("S", "010000000000000000", "+1", "")), nil,
+			"DATABLOCK B: SEGMENT S: SOURCE-START-ADDRESS 010000000000000000 is larger than 64 bits"},
 		"an address with zeros in front": {"INTEL-HEX", someHex, segments(segment("S", "000000000000000000000208", "+4", "")),
 			[]string{"S 208>208 4 18191A1B"}, ""},
 		"an address that is no number": {"INTEL-HEX", someHex, filters(filter("0x200", "+1")), nil,
 			`DATABLOCK B: FILTER 1: FILTER-START "0x200" is no hexadecimal number`},
 		"a filter of no bytes": {"INTEL-HEX", someHex, filters(filter("0200", "+0")), nil, "DATABLOCK B: FILTER 1: FILTER-SIZE is 0"},
 		"an offset that leads below address 0": {"INTEL-HEX", someHex, negative("0200"), nil,
-			"DATABLOCK B: segment 1 at 1FC: with the offset of the block it lies outside the addresses of 32 bits"},
-		"an offset that leads past the last address": {"INTEL-HEX", someHex, positive("FFFFFDF0"), nil,
-			"DATABLOCK B: segment 2 at 20E: with the offset of the block it lies outside the addresses of 32 bits"},
+			"DATABLOCK B: segment 1 at 1FC: with the offset of the block it lies outside the addresses of 64 bits"},
+		"an offset that leads past 32 bits": {"INTEL-HEX", someHex, positive("FFFFFDF0"),
+			[]string{"1FC>FFFFFFEC 16 40414243101112131415161718191A1B", "20E>FFFFFFFE 4 30313233"}, ""},
 		"an offset to the last address": {"INTEL-HEX", someHex, filters(filter("020E", "0211")) + positive("FFFFFDEE"),
 			[]string{"20E>FFFFFFFC 4 30313233"}, ""},
 

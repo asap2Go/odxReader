@@ -2,7 +2,9 @@ package odxReader
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -93,9 +95,9 @@ func (m *ECUMem) DataBlock(shortName string) *DataBlock {
 // (PHYS-SEGMENT).
 type PhysSegment struct {
 	ShortName string
-	Start     uint32
-	End       uint32 // the last address of the segment
-	BlockSize uint32 // 0 if the file gives none
+	Start     uint64
+	End       uint64 // the last address of the segment
+	BlockSize uint64 // 0 if the file gives none
 	FillByte  []byte // what fills the gaps between the data, nil if the file gives none
 	Element   *Element
 }
@@ -180,8 +182,8 @@ func (s *Session) Securities() []Security { return securities(s.Element) }
 type Checksum struct {
 	ShortName string
 	Algorithm string
-	Start     uint32
-	End       uint32 // the last address that is part of the checksum
+	Start     uint64
+	End       uint64 // the last address that is part of the checksum
 	FillByte  []byte // what stands for the gaps between segments, nil if the file gives none
 	Result    TypedValue
 	Element   *Element
@@ -317,7 +319,7 @@ func (c *MemConnector) SessionDescs() []*SessionDesc {
 	for _, e := range c.Element.Child("SESSION-DESCS").All("SESSION-DESC") {
 		d := &SessionDesc{ShortName: e.ShortName(), LongName: e.Value("LONG-NAME"), PartNumber: e.Value("PARTNUMBER"),
 			Direction: e.Attr("DIRECTION"), Priority: 100, Element: e, connector: c}
-		if priority, ok := size(e.Child("PRIORITY")); ok {
+		if priority, ok := size(e.Child("PRIORITY")); ok && priority <= math.MaxInt32 {
 			d.Priority = int(priority)
 		}
 		out = append(out, d)
@@ -427,9 +429,11 @@ func (db *Database) checkFlash() {
 	}
 }
 
-// hexNumber reads an address: an unsigned number of at most 32 bits
-// written as hexadecimal digits.
-func hexNumber(e *Element) (uint32, error) {
+// hexNumber reads an address: an unsigned number of at most 64 bits
+// written as hexadecimal digits, with as many zeros in front as the file
+// likes. Addresses of 32 bits are the common ones, but the schema gives
+// the digits no limit, and controllers with more address bits exist.
+func hexNumber(e *Element) (uint64, error) {
 	if e == nil {
 		return 0, fmt.Errorf("no value")
 	}
@@ -438,17 +442,13 @@ func hexNumber(e *Element) (uint32, error) {
 		return 0, fmt.Errorf("%s is empty", e.Name)
 	}
 	n, err := strconv.ParseUint(text, 16, 64)
-	if err != nil {
-		// longer than 64 bits is fine as long as the digits in front are zeros
-		trimmed := strings.TrimLeft(text, "0")
-		if n, err = strconv.ParseUint("0"+trimmed, 16, 64); err != nil {
-			return 0, fmt.Errorf("%s %q is no hexadecimal number", e.Name, text)
-		}
+	switch {
+	case errors.Is(err, strconv.ErrRange):
+		return 0, fmt.Errorf("%s %s is larger than 64 bits", e.Name, text)
+	case err != nil:
+		return 0, fmt.Errorf("%s %q is no hexadecimal number", e.Name, text)
 	}
-	if n > maxAddress {
-		return 0, fmt.Errorf("%s %s is larger than 32 bits", e.Name, text)
-	}
-	return uint32(n), nil
+	return n, nil
 }
 
 // hexBytes reads bytes written as hexadecimal digits, nil for no
@@ -464,18 +464,18 @@ func hexBytes(e *Element) ([]byte, error) {
 	return out, nil
 }
 
-// size reads a size: an unsigned decimal number of at most 32 bits.
-func size(e *Element) (uint32, bool) {
+// size reads a size: an unsigned decimal number of at most 64 bits.
+func size(e *Element) (uint64, bool) {
 	if e == nil {
 		return 0, false
 	}
-	n, err := strconv.ParseUint(strings.TrimSpace(e.Text), 10, 32)
-	return uint32(n), err == nil
+	n, err := strconv.ParseUint(strings.TrimSpace(e.Text), 10, 64)
+	return n, err == nil
 }
 
 // addressRange reads a range of addresses that an element gives by its
 // first address and either its last address or its size.
-func addressRange(e *Element, startName, endName, sizeName string) (start, end uint32, err error) {
+func addressRange(e *Element, startName, endName, sizeName string) (start, end uint64, err error) {
 	if start, err = hexNumber(e.Child(startName)); err != nil {
 		if e.Child(startName) == nil {
 			err = fmt.Errorf("%s is missing", startName)
@@ -499,7 +499,7 @@ func addressRange(e *Element, startName, endName, sizeName string) (start, end u
 		return 0, 0, fmt.Errorf("%s %q is no size", sizeName, e.Child(sizeName).Text)
 	case n == 0:
 		return 0, 0, fmt.Errorf("%s is 0", sizeName)
-	case uint64(start)+uint64(n)-1 > maxAddress:
+	case n-1 > math.MaxUint64-start:
 		return 0, 0, fmt.Errorf("%X with %s %d runs past the last address", start, sizeName, n)
 	}
 	return start, start + (n - 1), nil
