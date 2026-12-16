@@ -1,4 +1,4 @@
- [![Go Reference](https://pkg.go.dev/badge/github.com/asap2Go/odxReader.svg)](https://pkg.go.dev/github.com/asap2Go/odxReader)
+ [![CodeQL](https://github.com/asap2Go/odxReader/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/asap2Go/odxReader/actions/workflows/github-code-scanning/codeql) [![Go Reference](https://pkg.go.dev/badge/github.com/asap2Go/odxReader.svg)](https://pkg.go.dev/github.com/asap2Go/odxReader)
 
 # odxReader
 
