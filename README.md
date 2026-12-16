@@ -8,7 +8,7 @@
 
 A Go library that reads diagnostic data in the ODX format (ASAM MCD-2 D, version 2.2.0 and the
 versions before it): single ODX files and PDX archives. It depends on the standard library only
-and needs Go 1.21 or newer.
+and needs Go 1.27.5 or newer.
 
 It grew up as a package of [calibrationReader](https://github.com/asap2Go/calibrationReader) and
 became a library of its own, because it shares no code with the reader for A2L and HEX files.
