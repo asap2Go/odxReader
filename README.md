@@ -251,7 +251,8 @@ Not done yet:
   that uses the library, so it is returned as the error of that file.
 - Fuzzing, one target at a time: `go test -run '^$' -fuzz='^FuzzRead$' -fuzztime=10m`. `tools/fuzz.sh` and
   `tools/fuzz.ps1` run all targets one after the other, each for one minute or for the time given
-  (`tools/fuzz.sh 10s`). No input
+  (`tools/fuzz.sh 10s`). With `-keep` (`-Keep`) the inputs a run collects are written to
+  `testdata/fuzz` of the packages instead of the build cache of Go, to be committed now and then. No input
   may end the program, and what is read has to hold together:
   - `FuzzRead`: any text as an ODX file; what is read is asked for its layers, services and
     decodings.
