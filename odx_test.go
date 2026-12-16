@@ -220,7 +220,7 @@ func TestLinksAndElements(t *testing.T) {
 		t.Errorf("unit %q", got)
 	}
 	if e := temp.Element; e.Parent().Name != "DATA-OBJECT-PROPS" || e.Type() != "" || e.Child("DIAG-CODED-TYPE").Type() != "STANDARD-LENGTH-TYPE" ||
-		e.Child("nothing").Child("deeper") != nil || e.Value("nothing") != "" || len(e.Child("nothing").All("x")) != 0 || (*Element)(nil).PlainText() != "" {
+		e.Child("nothing").Child("deeper") != nil || e.Value("nothing") != "" || len(e.Child("nothing").All("x")) != 0 || (*Element)(nil).PlainText() != "" || e.Child("nothing").Parent() != nil {
 		t.Error("walking the elements")
 	}
 	// nothing of a file is lost: as many elements as the file has start tags

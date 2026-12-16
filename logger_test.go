@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -108,6 +109,28 @@ func TestSetLogger(t *testing.T) {
 	if _, err := ReadFile(testDir + "no such file.odx"); err == nil || buf.Len() != 0 {
 		t.Errorf("after the log was switched off: %v, %.200s", err, buf.String())
 	}
+}
+
+// The logger may be set and switched off while other goroutines read
+// files; the race detector watches this test.
+func TestSetLoggerWhileReading(t *testing.T) {
+	defer SetLogger(nil)
+	logger, _ := logged(slog.LevelDebug)
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := ReadFiles(testFiles...); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	for i := 0; i < 100; i++ {
+		SetLogger(logger)
+		SetLogger(nil)
+	}
+	wg.Wait()
 }
 
 // quoted writes a text the way the text handler of log/slog writes a value

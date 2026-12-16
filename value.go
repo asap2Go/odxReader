@@ -243,7 +243,7 @@ func roundFloat(f float64, t DataType) Value {
 // toValue turns what a program hands in into a value of a type: a Value,
 // a number, a text, bytes or a truth value. A text for a number or a
 // byte field is read the way an ODX file writes values.
-func toValue(x interface{}, t DataType) (Value, error) {
+func toValue(x any, t DataType) (Value, error) {
 	t = internalType(t)
 	var v Value
 	switch x := x.(type) {

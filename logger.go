@@ -3,6 +3,7 @@ package odxReader
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 )
 
 // discard is a handler that is enabled for no level and so takes no record.
@@ -15,9 +16,20 @@ func (d discard) WithGroup(string) slog.Handler           { return d }
 
 var silent = slog.New(discard{})
 
-// log is the logger of this package. It writes nothing until SetLogger is
-// called, so that the package stays silent inside other programs.
-var log = silent
+// current is the logger of this package, nil for none. It is written
+// by SetLogger and read by the goroutines that read files, which may run
+// at the same time.
+var current atomic.Pointer[slog.Logger]
+
+// logger returns the logger of this package. It writes nothing until
+// SetLogger is called, so that the package stays silent inside other
+// programs.
+func logger() *slog.Logger {
+	if l := current.Load(); l != nil {
+		return l
+	}
+	return silent
+}
 
 // SetLogger sets the logger of this package; nil switches logging off
 // again. By default nothing is logged, and the default logger of log/slog
@@ -30,10 +42,6 @@ var log = silent
 // coded is the error of that call and is not logged: a program may well
 // try messages that do not fit.
 //
-// Call it before files are read, not while they are.
-func SetLogger(l *slog.Logger) {
-	if l == nil {
-		l = silent
-	}
-	log = l
-}
+// It may be called at any time, also while files are read: what is
+// logged after the call goes to the new logger.
+func SetLogger(l *slog.Logger) { current.Store(l) }

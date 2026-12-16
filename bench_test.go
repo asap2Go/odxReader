@@ -136,7 +136,7 @@ func BenchmarkDecodeNegative(b *testing.B) {
 // A request with eleven values.
 func BenchmarkEncodeValues(b *testing.B) {
 	c := benchLayer(b).DiagComm("WriteValues")
-	values := map[string]interface{}{"Speed": 2500, "Pedal": 200, "Scaled": 23, "Offset": -0.25, "Magnitude": -5, "Ratio": 10.0, "Channels": 83, "Tester": 0xF1}
+	values := map[string]any{"Speed": 2500, "Pedal": 200, "Scaled": 23, "Offset": -0.25, "Magnitude": -5, "Ratio": 10.0, "Channels": 83, "Tester": 0xF1}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

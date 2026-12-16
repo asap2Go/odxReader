@@ -53,7 +53,7 @@ type lengthSlot struct {
 // (COMPU-PHYS-TO-INTERNAL), that one is used as it is written: if it is
 // not the exact reverse, as it easily is not for whole numbers, whose
 // division drops the fraction, other bytes come out.
-func (m *Message) Encode(values map[string]interface{}) ([]byte, error) {
+func (m *Message) Encode(values map[string]any) ([]byte, error) {
 	e := &encoder{view: m.view, db: m.view.db}
 	if _, _, err := e.members(m.Element, 0, values); err != nil {
 		return nil, err
@@ -66,7 +66,7 @@ func (m *Message) Encode(values map[string]interface{}) ([]byte, error) {
 
 // EncodeRequest puts a request of the service together, see
 // Message.Encode.
-func (c *DiagComm) EncodeRequest(values map[string]interface{}) ([]byte, error) {
+func (c *DiagComm) EncodeRequest(values map[string]any) ([]byte, error) {
 	m := c.Request()
 	if m == nil {
 		return nil, fmt.Errorf("%s has no request", c.ShortName)
@@ -89,7 +89,7 @@ func (e *encoder) grow(n int) error {
 }
 
 // members writes the parameters an element holds, see decoder.members.
-func (e *encoder) members(holder *Element, base int, values map[string]interface{}) (end, next int, err error) {
+func (e *encoder) members(holder *Element, base int, values map[string]any) (end, next int, err error) {
 	end, cursor := base, base
 	list := e.view.params(holder)
 	known := 0
@@ -135,7 +135,7 @@ func (e *encoder) members(holder *Element, base int, values map[string]interface
 
 // fixed checks a value the caller gave for a parameter whose value the
 // file fixes.
-func fixed(x interface{}, given bool, want Value) error {
+func fixed(x any, given bool, want Value) error {
 	if !given {
 		return nil
 	}
@@ -146,7 +146,7 @@ func fixed(x interface{}, given bool, want Value) error {
 }
 
 // param writes one parameter and returns the byte behind it.
-func (e *encoder) param(p *Param, pos, bit int, x interface{}, given bool) (int, error) {
+func (e *encoder) param(p *Param, pos, bit int, x any, given bool) (int, error) {
 	el := p.Element
 	switch p.Type {
 	case "CODED-CONST", "NRC-CONST":
@@ -335,7 +335,7 @@ func (e *encoder) pack(coded *codedType, pos, bit int, internal Value, key *Elem
 }
 
 // simple writes a physical value with a simple data object.
-func (e *encoder) simple(o *DataObject, pos, bit int, x interface{}) (end int, physical Value, err error) {
+func (e *encoder) simple(o *DataObject, pos, bit int, x any) (end int, physical Value, err error) {
 	if physical, err = toValue(x, o.physical); err != nil {
 		return 0, Value{}, err
 	}
@@ -354,26 +354,26 @@ func (e *encoder) simple(o *DataObject, pos, bit int, x interface{}) (end int, p
 }
 
 // asMap reads the value of a structure.
-func asMap(x interface{}, given bool) (map[string]interface{}, error) {
+func asMap(x any, given bool) (map[string]any, error) {
 	if !given || x == nil {
 		return nil, nil
 	}
-	if m, ok := x.(map[string]interface{}); ok {
+	if m, ok := x.(map[string]any); ok {
 		return m, nil
 	}
 	return nil, fmt.Errorf("it takes a map of its parameters, not a %T", x)
 }
 
 // asList reads the value of a field.
-func asList(x interface{}, given bool) ([]map[string]interface{}, error) {
+func asList(x any, given bool) ([]map[string]any, error) {
 	if !given || x == nil {
 		return nil, nil
 	}
 	switch list := x.(type) {
-	case []map[string]interface{}:
+	case []map[string]any:
 		return list, nil
-	case []interface{}:
-		out := make([]map[string]interface{}, len(list))
+	case []any:
+		out := make([]map[string]any, len(list))
 		for i := range list {
 			m, err := asMap(list[i], true)
 			if err != nil {
@@ -387,7 +387,7 @@ func asList(x interface{}, given bool) ([]map[string]interface{}, error) {
 }
 
 // object writes what a complex data object describes.
-func (e *encoder) object(el *Element, pos int, x interface{}, given bool) (int, error) {
+func (e *encoder) object(el *Element, pos int, x any, given bool) (int, error) {
 	if e.depth++; e.depth > maxNesting {
 		return 0, fmt.Errorf("data objects are nested more than %d deep", maxNesting)
 	}
@@ -414,7 +414,7 @@ func (e *encoder) object(el *Element, pos int, x interface{}, given bool) (int, 
 }
 
 // field writes the items of a field.
-func (e *encoder) field(el *Element, pos int, x interface{}, given bool) (int, error) {
+func (e *encoder) field(el *Element, pos int, x any, given bool) (int, error) {
 	items, err := asList(x, given)
 	if err != nil {
 		return 0, err
@@ -438,7 +438,7 @@ func (e *encoder) field(el *Element, pos int, x interface{}, given bool) (int, e
 			return 0, err
 		}
 		for i := 0; i < n; i++ {
-			var values interface{}
+			var values any
 			if i < len(items) {
 				values = items[i]
 			}
@@ -519,7 +519,7 @@ func (e *encoder) keyObject(table *Element) (*DataObject, error) {
 }
 
 // tableKey writes the key of a table and notes the row it stands for.
-func (e *encoder) tableKey(p *Param, pos, bit int, x interface{}, given bool) (int, error) {
+func (e *encoder) tableKey(p *Param, pos, bit int, x any, given bool) (int, error) {
 	table, row, err := tableOf(e.view, p.Element)
 	if err != nil {
 		return 0, err
@@ -567,7 +567,7 @@ func (e *encoder) tableKey(p *Param, pos, bit int, x interface{}, given bool) (i
 }
 
 // row writes the data of a table row.
-func (e *encoder) row(row *Element, pos, bit int, x interface{}, given bool) (int, error) {
+func (e *encoder) row(row *Element, pos, bit int, x any, given bool) (int, error) {
 	target := follow(e.view, row, "STRUCTURE-REF", "STRUCTURE-SNREF", DOPs)
 	if target == nil {
 		target = follow(e.view, row, "DATA-OBJECT-PROP-REF", "DATA-OBJECT-PROP-SNREF", DOPs)

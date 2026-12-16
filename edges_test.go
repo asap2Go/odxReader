@@ -213,7 +213,7 @@ func at(pos int, kind, name, body string) string {
 // Messages and descriptions at the limits of fields, tables and
 // lengths: what is read, and what is written for values.
 func TestFieldAndTableLimits(t *testing.T) {
-	type values = map[string]interface{}
+	type values = map[string]any
 	items := func(xs ...int) values {
 		list := make([]values, len(xs))
 		for i, x := range xs {
@@ -243,7 +243,7 @@ func TestFieldAndTableLimits(t *testing.T) {
 	}{
 		{"items that start behind the message", fieldSpec(counted(5, 0, "U8")), valueOf("A", "F"), "01", "parameter A: " + short, items(9), "01 00 00 00 00 09"},
 		{"a number of items behind the items", fieldSpec(counted(0, 1, "U8")), valueOf("A", "F") + valueOf("B", "U8"), "07 01 05", "A = 1\n  [0]\n    X = 7\nB = 5",
-			values{"A": []interface{}{values{"X": 7}}, "B": 5}, "07 01 05"},
+			values{"A": []any{values{"X": 7}}, "B": 5}, "07 01 05"},
 		{"a number of items that is a text", fieldSpec(counted(1, 0, "T")), valueOf("A", "F"), "01 05", "parameter A: the number of items is no number ()", items(5),
 			"parameter A: the number of items: a value of the type A_INT32 is no A_UNICODE2STRING"},
 		{"a number of items without a data object", fieldSpec(counted(1, 0, "Nowhere")), valueOf("A", "F"), "01 05", "parameter A: the number of items: its data object is not found", items(5),

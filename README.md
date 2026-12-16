@@ -115,7 +115,7 @@ The first 200 are kept, and `Database.SkippedWarnings` says how many more there 
 The library prints nothing and logs nothing by default. `SetLogger` takes a logger of `log/slog`:
 ```go
 handler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})
-odxReader.SetLogger(slog.New(handler)) // before files are read; nil switches it off
+odxReader.SetLogger(slog.New(handler)) // at any time, also while files are read; nil switches it off
 ```
 It gets the warnings at warn level when they are found, files that cannot be read at error level
 (they are the error of `ReadFiles` as well) and what was read at debug level. A message that
@@ -126,7 +126,7 @@ cannot be decoded or coded is the error of that call and is not logged.
 ecu := db.Layer("BV_Decode")
 read := ecu.DiagComm("ReadData")
 
-request, err := read.EncodeRequest(map[string]interface{}{"Id": "Electric"}) // 22 10 03
+request, err := read.EncodeRequest(map[string]any{"Id": "Electric"}) // 22 10 03
 response, err := read.DecodeResponse([]byte{0x62, 0x10, 0x03, 0x7D, 0x05}, request)
 fmt.Print(response)
 // SID = 98

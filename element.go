@@ -39,7 +39,13 @@ type Attr struct {
 }
 
 // Parent returns the element that holds e, nil for the root of a file.
-func (e *Element) Parent() *Element { return e.parent }
+// It may be called on nil, as Attr and Child may.
+func (e *Element) Parent() *Element {
+	if e == nil {
+		return nil
+	}
+	return e.parent
+}
 
 // Attr returns the value of an attribute, "" if e does not have it.
 func (e *Element) Attr(name string) string {

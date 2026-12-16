@@ -340,9 +340,9 @@ func TestDecodedDetails(t *testing.T) {
 	if unknown := records.Children[1].Child("Code"); unknown.DTC != nil || unknown.Value.Int != 0xC10100 {
 		t.Errorf("a code the file does not know: %+v", unknown)
 	}
-	want := map[string]interface{}{"SID": int64(0x59), "Kind": int64(2), "Available": int64(255), "Records": []map[string]interface{}{
-		{"Code": int64(0x011500), "Status": map[string]interface{}{"TestFailed": "yes", "Confirmed": "yes", "Lamp": "no"}},
-		{"Code": int64(0xC10100), "Status": map[string]interface{}{"TestFailed": "yes", "Confirmed": "no", "Lamp": "no"}}}}
+	want := map[string]any{"SID": int64(0x59), "Kind": int64(2), "Available": int64(255), "Records": []map[string]any{
+		{"Code": int64(0x011500), "Status": map[string]any{"TestFailed": "yes", "Confirmed": "yes", "Lamp": "no"}},
+		{"Code": int64(0xC10100), "Status": map[string]any{"TestFailed": "yes", "Confirmed": "no", "Lamp": "no"}}}}
 	if got := d.Values(); !reflect.DeepEqual(got, want) {
 		t.Errorf("values %v", got)
 	}
@@ -359,7 +359,7 @@ func TestDecodedDetails(t *testing.T) {
 	}
 	d, _ = comm(t, l, "ReadData").DecodeResponse(unhex(t, "62 10 02 10 27"), nil)
 	if id, data := d.Param("Id"), d.Param("Data"); id.Selected != "Speed" || data.Selected != "Speed" || data.Kind != Single || data.Value.Int != 2500 || data.Unit != "1/min" ||
-		!reflect.DeepEqual(d.Values(), map[string]interface{}{"SID": int64(0x62), "Id": int64(0x1002), "Data": int64(2500)}) {
+		!reflect.DeepEqual(d.Values(), map[string]any{"SID": int64(0x62), "Id": int64(0x1002), "Data": int64(2500)}) {
 		t.Errorf("id %+v, data %+v", id, data)
 	}
 	if (Value{}).Interface() != nil || !bytes.Equal(BytesValue([]byte{1}).Interface().([]byte), []byte{1}) || Float64Value(1.5).Interface() != 1.5 {
@@ -463,7 +463,7 @@ func db0(t testing.TB) *Database {
 
 func TestEncodeRequests(t *testing.T) {
 	l := decodeLayer(t)
-	type values = map[string]interface{}
+	type values = map[string]any
 	pairs := func(n int) []values {
 		list := make([]values, n)
 		for i := range list {
@@ -518,13 +518,13 @@ func TestEncodeRequests(t *testing.T) {
 		{"ReadCodes", values{"Mask": "all"}, `parameter Mask: "all" is no A_UINT32`},
 		// items to the end of the message, of which there may be one to three
 		{"WritePairs", values{"Pairs": pairs(2)}, "2E 20 01 10 05 22 06"},
-		{"WritePairs", values{"Pairs": []interface{}{values{"Channel": 15, "Gain": 15, "Level": 255}}}, "2E 20 01 FF FF"},
+		{"WritePairs", values{"Pairs": []any{values{"Channel": 15, "Gain": 15, "Level": 255}}}, "2E 20 01 FF FF"},
 		{"WritePairs", nil, "parameter Pairs: it has 0 items, and at least 1 are needed"},
 		{"WritePairs", values{"Pairs": pairs(4)}, "parameter Pairs: it has 4 items, and at most 3 are allowed"},
 		{"WritePairs", values{"Pairs": []values{{"Channel": 16, "Gain": 0, "Level": 0}}}, "parameter Pairs: item 1: parameter Channel: 16 does not fit into 4 bits (NONE)"},
 		{"WritePairs", values{"Pairs": []values{{"Channel": 1, "Gain": 0, "Level": 0, "Extra": 1}}}, "parameter Pairs: item 1: there is no parameter Extra"},
 		{"WritePairs", values{"Pairs": values{}}, "parameter Pairs: it takes a slice of maps, one for every item, not a map[string]interface {}"},
-		{"WritePairs", values{"Pairs": []interface{}{1}}, "parameter Pairs: item 1: it takes a map of its parameters, not a int"},
+		{"WritePairs", values{"Pairs": []any{1}}, "parameter Pairs: item 1: it takes a map of its parameters, not a int"},
 		// the length of the block is filled in: 24 bits, which the message
 		// names as 3 bytes
 		{"WriteBlock", values{"Block": []byte{1, 2, 3}, "Note": "ä", "Rest": []byte{9}}, "2E 30 00 03 01 02 03 02 00 E4 09"},
@@ -585,7 +585,7 @@ func hexOrNil(text string) ([]byte, error) {
 // only it knows are given.
 func TestEncodeResponses(t *testing.T) {
 	l := decodeLayer(t)
-	type values = map[string]interface{}
+	type values = map[string]any
 	message := func(service, name string) *Message {
 		c := comm(t, l, service)
 		for _, m := range append(c.PosResponses(), c.NegResponses()...) {
@@ -662,14 +662,14 @@ func TestDataObjects(t *testing.T) {
 		t.Error("a text is converted by a line")
 	}
 	for _, c := range []struct {
-		physical interface{}
+		physical any
 		want     int64
 	}{{30.0, 140}, {"30", 140}, {30, 140}, {float32(-40), 0}, {Float64Value(87), 254}} {
 		if v, err := temp.ToInternal(c.physical); err != nil || v.Int != c.want || v.Type != UInt32 {
 			t.Errorf("%v is sent as %s (%v), want %d", c.physical, v, err, c.want)
 		}
 	}
-	for _, physical := range []interface{}{87.5, -41, "warm", nil, []byte{1}} { // 87.5 would be sent as 255, which says "no signal"
+	for _, physical := range []any{87.5, -41, "warm", nil, []byte{1}} { // 87.5 would be sent as 255, which says "no signal"
 		if v, err := temp.ToInternal(physical); err == nil {
 			t.Errorf("%v is sent as %s", physical, v)
 		}
@@ -956,10 +956,10 @@ func TestDecodingInVariants(t *testing.T) {
 			}
 		}
 	}
-	if b, err := inBase.EncodeRequest(map[string]interface{}{"A": 10}); err != nil || !bytes.Equal(b, []byte{10}) {
+	if b, err := inBase.EncodeRequest(map[string]any{"A": 10}); err != nil || !bytes.Equal(b, []byte{10}) {
 		t.Errorf("written in the base variant: %X (%v)", b, err)
 	}
-	if b, err := inVariant.EncodeRequest(map[string]interface{}{"A": 10}); err != nil || !bytes.Equal(b, []byte{5}) {
+	if b, err := inVariant.EncodeRequest(map[string]any{"A": 10}); err != nil || !bytes.Equal(b, []byte{5}) {
 		t.Errorf("written in the ECU variant: %X (%v)", b, err)
 	}
 }

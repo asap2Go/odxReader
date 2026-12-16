@@ -107,10 +107,10 @@ func ReadFiles(names ...string) (*Database, error) {
 	start := time.Now()
 	db, err := readFiles(names)
 	if err != nil {
-		log.Error("ODX files could not be read", "files", names, "err", err)
+		logger().Error("ODX files could not be read", "files", names, "err", err)
 		return nil, err
 	}
-	log.Debug("ODX files read", "files", len(db.Files), "warnings", len(db.warnings)+db.skipped, "duration", time.Since(start))
+	logger().Debug("ODX files read", "files", len(db.Files), "warnings", len(db.warnings)+db.skipped, "duration", time.Since(start))
 	return db, nil
 }
 
@@ -211,7 +211,7 @@ func build(docs []document) (*Database, error) {
 				return err
 			})
 			if errs[i] == nil {
-				log.Debug("ODX file parsed", "file", docs[i].name, "bytes", len(docs[i].data))
+				logger().Debug("ODX file parsed", "file", docs[i].name, "bytes", len(docs[i].data))
 			}
 		}(i)
 	}
@@ -320,21 +320,21 @@ func (w Warning) String() string {
 // warn notes something that is wrong with the data and does not keep it
 // from being read. e is the element it is about, which also names the
 // file.
-func (db *Database) warn(e *Element, format string, args ...interface{}) {
+func (db *Database) warn(e *Element, format string, args ...any) {
 	if len(db.warnings) >= maxWarnings {
 		db.skipped++
 		// the text is of use to the log only, and only if it takes warnings
-		if log.Enabled(context.Background(), slog.LevelWarn) {
+		if log := logger(); log.Enabled(context.Background(), slog.LevelWarn) {
 			log.Warn(db.warning(e, format, args).String())
 		}
 		return
 	}
 	w := db.warning(e, format, args)
 	db.warnings = append(db.warnings, w)
-	log.Warn(w.String())
+	logger().Warn(w.String())
 }
 
-func (db *Database) warning(e *Element, format string, args []interface{}) Warning {
+func (db *Database) warning(e *Element, format string, args []any) Warning {
 	w := Warning{Element: e, Message: fmt.Sprintf(format, args...)}
 	if f := db.FileOf(e); f != nil {
 		w.File = f.Name

@@ -358,7 +358,7 @@ func (o *DataObject) ToPhysical(internal Value) (Value, error) {
 // ToInternal converts a physical value into the internal one, which is
 // what a message holds. The value may be a Value, a number, a text,
 // bytes or a truth value; a text for a number is read as the number.
-func (o *DataObject) ToInternal(physical interface{}) (Value, error) {
+func (o *DataObject) ToInternal(physical any) (Value, error) {
 	v, err := toValue(physical, o.physical)
 	if err != nil {
 		return Value{}, err

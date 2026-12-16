@@ -11,7 +11,7 @@ func TestValues(t *testing.T) {
 		text   string
 		number float64
 		isNum  bool
-		plain  interface{}
+		plain  any
 	}{
 		{Int32Value(-5), "-5", -5, true, int64(-5)},
 		{UInt32Value(7), "7", 7, true, int64(7)},
@@ -92,7 +92,7 @@ func TestValues(t *testing.T) {
 	}
 	// the values of a program
 	for _, c := range []struct {
-		x    interface{}
+		x    any
 		to   DataType
 		want string
 	}{

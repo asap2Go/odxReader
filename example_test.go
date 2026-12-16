@@ -104,7 +104,7 @@ func ExampleDiagComm_DecodeResponse() {
 
 	// a table says what an identifier holds; the key is named by its row
 	read := ecu.DiagComm("ReadData")
-	request, err := read.EncodeRequest(map[string]interface{}{"Id": "Electric"})
+	request, err := read.EncodeRequest(map[string]any{"Id": "Electric"})
 	fmt.Printf("% X %v\n", request, err)
 	response, err := read.DecodeResponse([]byte{0x62, 0x10, 0x03, 0x7D, 0x05}, request)
 	if err != nil {

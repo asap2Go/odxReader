@@ -119,14 +119,14 @@ func find(list []*Decoded, name string) *Decoded {
 // a float as float64, a text as string, bytes as []byte, a structure as
 // a map of its parameters and a field as a slice of such maps.
 // Parameters without a physical value are left out.
-func (d *Decoding) Values() map[string]interface{} { return valuesOf(d.Params) }
+func (d *Decoding) Values() map[string]any { return valuesOf(d.Params) }
 
-func valuesOf(list []*Decoded) map[string]interface{} {
-	out := make(map[string]interface{}, len(list))
+func valuesOf(list []*Decoded) map[string]any {
+	out := make(map[string]any, len(list))
 	for _, d := range list {
 		switch {
 		case d.Kind == List:
-			items := make([]map[string]interface{}, len(d.Children))
+			items := make([]map[string]any, len(d.Children))
 			for i, item := range d.Children {
 				items[i] = valuesOf(item.Children)
 			}
@@ -142,7 +142,7 @@ func valuesOf(list []*Decoded) map[string]interface{} {
 
 // Interface returns the value as a plain value of Go: int64, float64,
 // string or []byte, nil for no value.
-func (v Value) Interface() interface{} {
+func (v Value) Interface() any {
 	switch {
 	case v.Type.isInt():
 		return v.Int
