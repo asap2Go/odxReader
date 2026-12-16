@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -470,9 +471,10 @@ func TestUnreadableArchives(t *testing.T) {
 			t.Errorf("%s: %q, %v", name, data, err)
 		}
 	}
-	// and in a folder that is none
+	// and in a folder that is none: Linux says it is not a folder, Windows
+	// that the path does not exist, which is reported as a missing file
 	inFolder := &File{Name: "x.odx-f", origin: origin{dir: write("file", nil)}}
-	if data, err := inFolder.beside("a.bin", false); err == nil || strings.Contains(err.Error(), "is not there") {
+	if data, err := inFolder.beside("a.bin", false); err == nil || (runtime.GOOS != "windows" && strings.Contains(err.Error(), "is not there")) {
 		t.Errorf("a file inside a file: %q, %v", data, err)
 	}
 	// a link to a file that is gone is listed and cannot be opened; where
