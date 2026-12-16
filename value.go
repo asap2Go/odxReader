@@ -40,7 +40,9 @@ func (t DataType) known() bool {
 // The zero Value is no value.
 type Value struct {
 	Type DataType
-	// Int is the value of an A_INT32 or an A_UINT32.
+	// Int is the value of an A_INT32 or an A_UINT32. An A_UINT32 of 2^63
+	// or more does not fit: such a value in a message has a Problem (see
+	// Decoded), and one given for a request is refused.
 	Int int64
 	// Float is the value of an A_FLOAT32 or an A_FLOAT64.
 	Float float64

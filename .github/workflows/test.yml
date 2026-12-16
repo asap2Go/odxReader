@@ -64,3 +64,26 @@ jobs:
 
     - name: Check Licenses
       run: go-licenses check "github.com/asap2Go/odxReader/v2"
+
+  # The API against the last release: gorelease lists what changed and
+  # fails if the changes do not fit the version, so that a change that
+  # breaks programs comes only with a new major version.
+  api:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        # gorelease finds the releases by the tags
+        fetch-depth: 0
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version: stable
+
+    # For now v2 is compared with the last release of v1, under its own
+    # module path, and has to be a valid v2.0.0. After v2.0.0 is
+    # published, -base and -version are dropped: gorelease then compares
+    # with the latest tag of v2 and fails on an incompatible change.
+    - name: Compare the API with the last release
+      run: go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261216152054-b7a3c825e62f -base=github.com/asap2Go/odxReader@v1.0.1 -version=v2.0.0

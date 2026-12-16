@@ -24,6 +24,7 @@ became a library of its own, because it shares no code with the reader for A2L a
 - [Scope](#scope)
 - [Tests](#tests)
 - [Repository layout](#repository-layout)
+- [Versioning](#versioning)
 
 ## What it does
 - **Read** PDX archives and single ODX files of every kind (`.odx-d`, `.odx-c`, `.odx-cs`,
@@ -264,7 +265,8 @@ Not done yet:
 - Files are read in goroutines of their own. A panic there could not be caught by the program
   that uses the library, so it is returned as the error of that file.
 - On GitHub every pushed commit is built, vetted and tested with the race detector on Linux and
-  Windows, and the licences of what the module is built from are checked (`test.yml`). For
+  Windows, the licences of what the module is built from are checked, and the API is compared
+  with the last release (`test.yml`, see [Versioning](#versioning)). For
   `main` the coverage of the tests is measured and shown in the summary of the run
   (`codacy-coverage.yml`), and the code is scanned by DevSkim and Codacy, next to the CodeQL scan
   that GitHub runs by itself (its default setup; a CodeQL workflow of the repository cannot be
@@ -310,6 +312,40 @@ flashdata.go   data blocks: the flash data, filters and segments
 hexfile.go     Intel HEX, S-records and hexadecimal text
 testdata/      the files of three made-up ECUs, written for the tests
 ```
+
+## Versioning
+The module follows [semantic versioning](https://semver.org) from v2 on. An API that breaks
+programs built on it changes only in a new major version, under a new module path
+(`github.com/asap2Go/odxReader/v3`, ...); a minor version adds to the API, a patch version
+changes none of it. The job `api` of `test.yml` holds every commit to this:
+[gorelease](https://pkg.go.dev/golang.org/x/exp/cmd/gorelease) compares the API with the last
+release and fails on a change that does not fit the version.
+
+What is said in the documentation of a type is part of its API. Among it: the types that are
+handed out as pointers cannot be compared with `==`, so that fields of any kind can be added to
+them; the small value types `Attr`, `Object`, `AddressRange`, `TypedValue`, `Security` and
+`Warning` can, and stay so.
+
+### Changes from v1
+v1 (`github.com/asap2Go/odxReader`, v1.0.0 and v1.0.1) stays as it is. To move a program to v2:
+- Import `github.com/asap2Go/odxReader/v2`; the package is still `odxReader`.
+- `IsLink` is `IsRef`.
+- `Database.Layers` is a method: `db.Layers()`.
+- `Database.Warnings` returns `[]Warning` instead of `[]string`. `Warning.String` gives the line
+  of v1, now with the name of the file in front of every warning, also of those about layers and
+  flash connectors; `Warning.File`, `Warning.Element` and `Warning.Message` give its parts. The
+  last line `N more warnings` is gone: `Database.SkippedWarnings` returns N.
+- Flash addresses and sizes are `uint64`: `AddressRange.Start` and `End`, `Checksum.Start` and
+  `End`, `PhysSegment.Start`, `End` and `BlockSize`, `Segment.SourceAddress`, `Address` and
+  `UncompressedSize`. Addresses beyond 32 bits are read instead of refused.
+- `TypedValue.Type` is a `DataType` instead of a `string`.
+- `DiagComm`, `Message`, `Param`, `DTC`, `MismatchError`, `ECUMem`, `Session`, `DataBlock`,
+  `FlashData`, `MemConnector` and `SessionDesc` can no longer be compared with `==` as structs:
+  compare their pointers, or their `Element`.
+
+New, without changing what was there: `DiagComm.View`, `Message.View` and `Param.View` (the layer
+they are seen from), `Kind.String`, `SetLogger` may be called while files are read, and
+`Element.Parent` may be called on nil.
 
 ## Disclaimer
 This library is not affiliated with ASAM e.V. The standard, its schema and its example files are
