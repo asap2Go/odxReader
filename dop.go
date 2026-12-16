@@ -186,7 +186,7 @@ func (db *Database) collectDTCs(e *Element, o *DataObject, without map[string]bo
 	}
 	seen[e] = true
 	for _, d := range childrenOf(e.Child("DTCS")) {
-		if IsLink(d) {
+		if IsRef(d) {
 			d = db.Target(d)
 		}
 		if d == nil || d.Name != "DTC" || d.Attr("IS-TEMPORARY") == "true" || without[d.ShortName()] {

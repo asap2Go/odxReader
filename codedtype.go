@@ -163,7 +163,7 @@ func newCodedType(e *Element) (*codedType, error) {
 			return nil, fmt.Errorf("%s with a least length that is no multiple of %d bits", c.base, unit)
 		}
 	case paramLength:
-		if c.lengthKey = e.Child("LENGTH-KEY-REF"); !IsLink(c.lengthKey) {
+		if c.lengthKey = e.Child("LENGTH-KEY-REF"); !IsRef(c.lengthKey) {
 			return nil, errors.New("no LENGTH-KEY-REF")
 		}
 	default:

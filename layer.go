@@ -227,7 +227,7 @@ func (l *Layer) own(c Class) []Object {
 		}
 		for _, e := range list.Children {
 			o := Object{Element: e, Layer: l}
-			if IsLink(e) {
+			if IsRef(e) {
 				target := l.db.Target(e)
 				if target == nil {
 					continue // noted by the check of all links

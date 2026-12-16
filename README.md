@@ -54,7 +54,7 @@ import "github.com/asap2Go/odxReader/v2" // the package is odxReader
 ## Example
 ```go
 db, err := odxReader.ReadFile("ecu.pdx") // or odxReader.ReadFiles("PR_Demo.odx-d", "BV_Demo.odx-d", ...)
-for _, l := range db.Layers {
+for _, l := range db.Layers() {
     fmt.Println(l.Kind, l.ShortName, len(l.DiagComms())) // BASE-VARIANT BV_Demo 5 ...
 }
 ecu := db.Layer("EV_Demo_A")

@@ -24,9 +24,6 @@ import (
 type Database struct {
 	// Files are the ODX files in the order of their names.
 	Files []*File
-	// Layers are the diagnostic layers of all files: protocols,
-	// functional groups, base variants, ECU variants and shared data.
-	Layers []*Layer
 	// Other names the entries of a PDX archive that are no ODX files
 	// (the catalog, program code, documents). They are not read.
 	Other []string
@@ -34,7 +31,8 @@ type Database struct {
 	warnings []string
 	lost     int // warnings beyond maxWarnings
 
-	layers     map[string][]*Layer // by SHORT-NAME
+	layers     []*Layer            // in the order of the files, see Layers
+	byName     map[string][]*Layer // by SHORT-NAME
 	categories map[string][]*File  // by the name of the category element and its SHORT-NAME
 	files      map[*Element]*File  // by the root of the file
 	ids        map[string][]*File  // the files that hold an element with an ID
@@ -219,7 +217,7 @@ func build(docs []document) (*Database, error) {
 			return nil, fmt.Errorf("%s: %w", docs[i].name, err)
 		}
 	}
-	db := &Database{Files: files, layers: map[string][]*Layer{}, categories: map[string][]*File{},
+	db := &Database{Files: files, byName: map[string][]*Layer{}, categories: map[string][]*File{},
 		files: map[*Element]*File{}, byElement: map[*Element]*Layer{}, ids: map[string][]*File{}}
 	for _, f := range files {
 		db.files[f.Root] = f
@@ -235,22 +233,22 @@ func build(docs []document) (*Database, error) {
 				}
 				l := &Layer{Kind: e.Name, ShortName: e.ShortName(), LongName: e.Value("LONG-NAME"), ID: e.Attr("ID"),
 					Element: e, File: f, db: db, visible: map[Class][]Object{}}
-				db.Layers = append(db.Layers, l)
-				db.layers[l.ShortName] = append(db.layers[l.ShortName], l)
+				db.layers = append(db.layers, l)
+				db.byName[l.ShortName] = append(db.byName[l.ShortName], l)
 				db.byElement[e] = l
 			}
 		}
 	}
-	for _, l := range db.Layers {
-		if same := db.layers[l.ShortName]; len(same) > 1 && same[0] == l {
+	for _, l := range db.layers {
+		if same := db.byName[l.ShortName]; len(same) > 1 && same[0] == l {
 			db.warn("%d diagnostic layers have the name %s; a link to it leads to the one in %s", len(same), l.ShortName, l.File.Name)
 		}
 	}
 	db.checkLinks()
-	for _, l := range db.Layers {
+	for _, l := range db.layers {
 		l.connect()
 	}
-	for _, l := range db.Layers {
+	for _, l := range db.layers {
 		l.resolve()
 	}
 	db.checkFlash()
@@ -326,10 +324,15 @@ func (db *Database) Warnings() []string {
 	return out
 }
 
+// Layers returns the diagnostic layers of all files: protocols,
+// functional groups, base variants, ECU variants and shared data, in the
+// order of the files and, inside a file, in the order of the file.
+func (db *Database) Layers() []*Layer { return append([]*Layer(nil), db.layers...) }
+
 // Layer returns the diagnostic layer with that SHORT-NAME, nil if there
 // is none.
 func (db *Database) Layer(shortName string) *Layer {
-	if same := db.layers[shortName]; len(same) > 0 {
+	if same := db.byName[shortName]; len(same) > 0 {
 		return same[0]
 	}
 	return nil
@@ -366,9 +369,10 @@ var categoryOf = map[string]string{
 	"FUNCTION-DICTIONARY-SPEC": "FUNCTION-DICTIONARY",
 }
 
-// IsLink reports whether an element is a link to another element by its
-// ID (an element with the attribute ID-REF, such as REQUEST-REF).
-func IsLink(e *Element) bool { return e != nil && e.Attr("ID-REF") != "" }
+// IsRef reports whether an element is a link to another element by its
+// ID: an element with the attribute ID-REF, such as REQUEST-REF.
+// Target follows it.
+func IsRef(e *Element) bool { return e != nil && e.Attr("ID-REF") != "" }
 
 // Target returns the element a link leads to, nil if it leads nowhere.
 // A link names the ID of its target and, when the target is in another
@@ -440,7 +444,7 @@ func (db *Database) target(link *Element) (*Element, string) {
 func (db *Database) checkLinks() {
 	for _, f := range db.Files {
 		f.Root.walk(func(e *Element) {
-			if !IsLink(e) {
+			if !IsRef(e) {
 				return
 			}
 			target, why := db.target(e)

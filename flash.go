@@ -208,9 +208,11 @@ func securities(holder *Element) []Security {
 
 // TypedValue is a value with the data type the file gives it: a number
 // (A_UINT32), bytes written as hexadecimal digits (A_BYTEFIELD) or a
-// text (A_ASCIISTRING).
+// text (A_ASCIISTRING). It is kept as it is written: the data type says
+// how a flash job reads it.
 type TypedValue struct {
-	Type string
+	// Type is the attribute TYPE of the element, as the file writes it.
+	Type DataType
 	Text string
 }
 
@@ -218,7 +220,7 @@ func typedValue(e *Element) TypedValue {
 	if e == nil {
 		return TypedValue{}
 	}
-	return TypedValue{Type: e.Attr("TYPE"), Text: e.Text}
+	return TypedValue{Type: DataType(e.Attr("TYPE")), Text: e.Text}
 }
 
 // Ident is an identification an ECU is asked for, with the values it
@@ -294,7 +296,7 @@ func (c *MemConnector) Layers() []*Layer {
 		if base == nil {
 			continue
 		}
-		for _, l := range c.db.Layers {
+		for _, l := range c.db.layers {
 			if l.Kind != "ECU-VARIANT" {
 				continue
 			}

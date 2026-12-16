@@ -327,6 +327,9 @@ func TestDecodedDetails(t *testing.T) {
 	if records.Kind != List || len(records.Children) != 2 || records.BytePosition != 3 || records.ByteLength() != 8 {
 		t.Fatalf("records %+v", records)
 	}
+	if names := fmt.Sprint(Single, Group, List, Kind(3), Kind(-1)); names != "single group list unknown kind unknown kind" {
+		t.Errorf("the names of the kinds: %s", names)
+	}
 	item := records.Children[0]
 	code := item.Child("Code")
 	if item.Kind != Group || item.Name != "" || item.Param != nil || item.BytePosition != 3 || item.ByteLength() != 4 || code.DTC == nil || code.DTC.ShortName != "DTC_P0115" ||
@@ -442,7 +445,7 @@ func TestDecodeErrors(t *testing.T) {
 	if _, err := empty.EncodeRequest(nil); err == nil {
 		t.Error("a request is written for a job")
 	}
-	bare := &DiagComm{Object: Object{ShortName: "Bare", Element: &Element{Name: "DIAG-SERVICE"}}, view: db0(t).Layers[0]}
+	bare := &DiagComm{Object: Object{ShortName: "Bare", Element: &Element{Name: "DIAG-SERVICE"}}, view: db0(t).Layers()[0]}
 	if _, err := bare.DecodeResponse([]byte{1}, nil); err == nil || err.Error() != "Bare has no responses" {
 		t.Errorf("a service without responses: %v", err)
 	}

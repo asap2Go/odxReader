@@ -15,7 +15,7 @@ func ExampleReadFiles() {
 		fmt.Println(err)
 		return
 	}
-	for _, l := range db.Layers {
+	for _, l := range db.Layers() {
 		fmt.Println(l.Kind, l.ShortName, len(l.DiagComms()))
 	}
 	ecu := db.Layer("EV_Demo_A")

@@ -32,6 +32,18 @@ const (
 	List
 )
 
+func (k Kind) String() string {
+	switch k {
+	case Single:
+		return "single"
+	case Group:
+		return "group"
+	case List:
+		return "list"
+	}
+	return "unknown kind"
+}
+
 // Decoded is a parameter of a message with what the message holds for
 // it.
 type Decoded struct {

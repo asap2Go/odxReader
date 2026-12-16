@@ -67,7 +67,7 @@ func FuzzRead(f *testing.F) {
 		if err != nil {
 			return
 		}
-		for _, l := range db.Layers {
+		for _, l := range db.Layers() {
 			l.Parents()
 			l.Imports()
 			for c := Class(0); c < classCount; c++ {
@@ -240,7 +240,7 @@ func FuzzFlashData(f *testing.F) {
 // askDecode makes every simple data object of a database ready and has
 // it convert some values, and reads and writes every message.
 func askDecode(db *Database, pdu []byte) {
-	for _, l := range db.Layers {
+	for _, l := range db.Layers() {
 		for _, o := range l.Objects(DOPs) {
 			object, err := l.DataObject(o.ShortName)
 			if err != nil {

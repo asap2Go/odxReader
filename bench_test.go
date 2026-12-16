@@ -76,7 +76,7 @@ func BenchmarkRead(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		db, err := build([]document{{name: "large.odx-d", data: data}})
-		if err != nil || len(db.Layers) != 200 {
+		if err != nil || len(db.Layers()) != 200 {
 			b.Fatal(err)
 		}
 	}
@@ -152,7 +152,7 @@ func BenchmarkServices(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		for _, l := range db.Layers {
+		for _, l := range db.Layers() {
 			for _, c := range l.DiagComms() {
 				c.Request()
 				c.PosResponses()

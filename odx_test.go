@@ -56,7 +56,7 @@ func TestFilesAndLayers(t *testing.T) {
 		"ES_Units.odx-d DIAG-LAYER-CONTAINER ES_Units 2.2.0", "PR_Demo.odx-d DIAG-LAYER-CONTAINER PR_Demo 2.2.0"}; !reflect.DeepEqual(files, want) {
 		t.Errorf("files %q", files)
 	}
-	for _, l := range db.Layers {
+	for _, l := range db.Layers() {
 		layers = append(layers, l.Kind+" "+l.ShortName+" "+l.ID+" ("+l.LongName+")")
 	}
 	if want := []string{"BASE-VARIANT BV_Demo BV_Demo (Demo ECU)", "ECU-VARIANT EV_Demo_A EV_Demo_A (Demo ECU, hardware A)",
@@ -208,8 +208,8 @@ func TestLinksAndElements(t *testing.T) {
 	if p := db.Target(layer(t, db, "BV_Demo").Element.Child("PARENT-REFS").Child("PARENT-REF")); p == nil || p.Name != "PROTOCOL" {
 		t.Errorf("a parent named by its container: %+v", p)
 	}
-	if IsLink(rpm.Element) || !IsLink(rpm.Element.Child("UNIT-REF")) || IsLink(nil) || db.Target(rpm.Element) != nil {
-		t.Error("IsLink")
+	if IsRef(rpm.Element) || !IsRef(rpm.Element.Child("UNIT-REF")) || IsRef(nil) || db.Target(rpm.Element) != nil {
+		t.Error("IsRef")
 	}
 	// texts: paragraphs, and a character outside ASCII
 	temp, _ := layer(t, db, "ES_Units").Object(DOPs, "DOP_Temp")
@@ -493,7 +493,7 @@ func TestExternalFiles(t *testing.T) {
 		for _, f := range db.Files {
 			f.Root.walk(func(e *Element) {
 				elements++
-				if IsLink(e) {
+				if IsRef(e) {
 					links++
 					if db.Target(e) == nil {
 						dead++
@@ -502,7 +502,7 @@ func TestExternalFiles(t *testing.T) {
 			})
 		}
 		t.Logf("%s: %d files, %d elements, %d links (%d lead nowhere), %d warnings", filepath.Base(set), len(db.Files), elements, links, dead, len(db.Warnings()))
-		for _, l := range db.Layers {
+		for _, l := range db.Layers() {
 			services, byName, unresolved := 0, 0, 0
 			for _, c := range l.DiagComms() {
 				if !c.IsService() {
@@ -530,7 +530,7 @@ func TestExternalFiles(t *testing.T) {
 		// data objects are made ready, requests are written with the
 		// defaults of the file and read again
 		objects, unusable, requests, written, reasons := 0, 0, 0, 0, map[string]int{}
-		for _, l := range db.Layers {
+		for _, l := range db.Layers() {
 			for _, o := range l.Objects(DOPs) {
 				if o.Layer != l || !isSimple(o.Element) {
 					continue
