@@ -152,7 +152,13 @@ func internalType(coded DataType) DataType {
 func compare(a, b Value) (order int, ordered, ok bool) {
 	switch {
 	case a.Type.isInt() && b.Type.isInt():
-		return sign(a.Int - b.Int), true, true
+		switch { // not by the difference, which may leave the range of 64 bits
+		case a.Int < b.Int:
+			return -1, true, true
+		case a.Int > b.Int:
+			return 1, true, true
+		}
+		return 0, true, true
 	case a.Type.isNumber() && b.Type.isNumber():
 		x, _ := a.Number()
 		y, _ := b.Number()
@@ -172,22 +178,15 @@ func compare(a, b Value) (order int, ordered, ok bool) {
 		return 1, false, true
 	case a.Type == ByteField && b.Type == ByteField:
 		x, y := bytes.TrimLeft(a.Bytes, "\x00"), bytes.TrimLeft(b.Bytes, "\x00")
-		if len(x) != len(y) {
-			return sign(int64(len(x) - len(y))), true, true
+		switch { // as numbers: the longer one is the larger one
+		case len(x) < len(y):
+			return -1, true, true
+		case len(x) > len(y):
+			return 1, true, true
 		}
 		return bytes.Compare(x, y), true, true
 	}
 	return 0, false, false
-}
-
-func sign(n int64) int {
-	switch {
-	case n < 0:
-		return -1
-	case n > 0:
-		return 1
-	}
-	return 0
 }
 
 // equal reports whether two values are the same value.
@@ -214,8 +213,6 @@ func convert(v Value, to DataType) (Value, error) {
 	switch {
 	case v.Type == to:
 		return v, nil
-	case v.Type.isText() && to.isText():
-		return Value{Type: to, Text: v.Text}, nil
 	case v.Type.isInt() && to.isInt():
 		if !fits(v.Int, to) {
 			return Value{}, fmt.Errorf("%d is out of the range of %s", v.Int, to)

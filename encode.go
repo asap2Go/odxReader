@@ -49,7 +49,7 @@ type lengthSlot struct {
 // message again.
 func (m *Message) Encode(values map[string]interface{}) ([]byte, error) {
 	e := &encoder{view: m.view, db: m.view.db}
-	if _, _, err := e.members(m.Element, 0, 0, values); err != nil {
+	if _, _, err := e.members(m.Element, 0, values); err != nil {
 		return nil, err
 	}
 	for _, slot := range e.waiting {
@@ -83,17 +83,14 @@ func (e *encoder) grow(n int) error {
 }
 
 // members writes the parameters an element holds, see decoder.members.
-func (e *encoder) members(holder *Element, base, cursor int, values map[string]interface{}) (end, next int, err error) {
-	end = base
-	if cursor > end {
-		end = cursor
-	}
-	list := e.db.params(holder, e.view)
+func (e *encoder) members(holder *Element, base int, values map[string]interface{}) (end, next int, err error) {
+	end, cursor := base, base
+	list := e.view.params(holder)
 	known := 0
 	for _, p := range list {
 		pos := cursor
-		if at, given := p.BytePosition(); given {
-			pos = base + at
+		if p.plan.hasPos {
+			pos = base + p.plan.pos
 		}
 		if pos < 0 || pos > maxMessage {
 			return end, cursor, fmt.Errorf("parameter %s: the message would be longer than %d bytes", p.ShortName, maxMessage)
@@ -102,7 +99,7 @@ func (e *encoder) members(holder *Element, base, cursor int, values map[string]i
 		if given {
 			known++
 		}
-		after, err := e.param(p, pos, p.BitPosition(), x, given)
+		after, err := e.param(p, pos, p.plan.bit, x, given)
 		if err != nil {
 			return end, cursor, fmt.Errorf("parameter %s: %w", p.ShortName, err)
 		}
@@ -147,7 +144,7 @@ func (e *encoder) param(p *Param, pos, bit int, x interface{}, given bool) (int,
 	el := p.Element
 	switch p.Type {
 	case "CODED-CONST", "NRC-CONST":
-		coded, err := e.db.codedType(el.Child("DIAG-CODED-TYPE"))
+		coded, err := p.plan.coded, p.plan.codedErr
 		if err != nil {
 			return 0, fmt.Errorf("DIAG-CODED-TYPE: %v", err)
 		}
@@ -166,8 +163,12 @@ func (e *encoder) param(p *Param, pos, bit int, x interface{}, given bool) (int,
 				return 0, fmt.Errorf("CODED-VALUE: %v", err)
 			}
 			// the first of several, unless the caller names another one
-			if got, err := toValue(x, t); i == 0 || (given && err == nil && equal(got, want)) {
+			if i == 0 {
 				v = want
+			} else if given {
+				if got, err := toValue(x, t); err == nil && equal(got, want) {
+					v = want
+				}
 			}
 		}
 		if v.IsZero() {
@@ -200,14 +201,13 @@ func (e *encoder) param(p *Param, pos, bit int, x interface{}, given bool) (int,
 		copy(e.pdu[pos:], v.Bytes)
 		return pos + len(v.Bytes), nil
 	case "VALUE", "PHYS-CONST", "SYSTEM", "LENGTH-KEY":
-		o, ok := p.DOP()
-		if !ok {
+		if p.plan.dop == nil {
 			return 0, errors.New("its data object is not found")
 		}
-		if !isSimple(o.Element) {
-			return e.object(o.Element, pos, x, given)
+		if !isSimple(p.plan.dop) {
+			return e.object(p.plan.dop, pos, x, given)
 		}
-		object, err := e.db.dataObject(o.Element)
+		object, err := p.plan.object, p.plan.objectErr
 		if err != nil {
 			return 0, err
 		}
@@ -392,7 +392,7 @@ func (e *encoder) object(el *Element, pos int, x interface{}, given bool) (int, 
 		if err != nil {
 			return 0, err
 		}
-		end, _, err := e.members(el, pos, pos, values)
+		end, _, err := e.members(el, pos, values)
 		if size, sized := number(el.Child("BYTE-SIZE")); sized && err == nil {
 			if end > pos+size {
 				return 0, fmt.Errorf("its parameters take %d bytes, its BYTE-SIZE is %d", end-pos, size)

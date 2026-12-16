@@ -421,7 +421,7 @@ func (c *codedType) encodeNumber(v Value, n int) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	tooLong := fmt.Errorf("%s does not fit into %d bits (%s)", v, n, c.encoding)
+	tooLong := func() error { return fmt.Errorf("%s does not fit into %d bits (%s)", v, n, c.encoding) }
 	switch c.base {
 	case UInt32:
 		switch c.encoding {
@@ -434,7 +434,7 @@ func (c *codedType) encodeNumber(v Value, n int) (uint64, error) {
 			rest := uint64(v.Int)
 			for shift := 0; rest != 0; shift += width {
 				if shift+width > n {
-					return 0, tooLong
+					return 0, tooLong()
 				}
 				raw |= rest % 10 << uint(shift)
 				rest /= 10
@@ -442,7 +442,7 @@ func (c *codedType) encodeNumber(v Value, n int) (uint64, error) {
 			return raw, nil
 		}
 		if uint64(v.Int) > ones(n) {
-			return 0, tooLong
+			return 0, tooLong()
 		}
 		return uint64(v.Int), nil
 	case Int32:
@@ -451,7 +451,7 @@ func (c *codedType) encodeNumber(v Value, n int) (uint64, error) {
 			least++ // the two zeros of these codings cost a value
 		}
 		if v.Int < least || v.Int > most {
-			return 0, tooLong
+			return 0, tooLong()
 		}
 		switch {
 		case v.Int >= 0:

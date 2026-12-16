@@ -190,7 +190,10 @@ func build(docs []document) (*Database, error) {
 		go func(i int) {
 			defer wg.Done()
 			defer func() { <-slots }()
-			files[i], errs[i] = parseFile(docs[i])
+			errs[i] = guarded(func() (err error) {
+				files[i], err = parseFile(docs[i])
+				return err
+			})
 		}(i)
 	}
 	wg.Wait()
@@ -235,6 +238,18 @@ func build(docs []document) (*Database, error) {
 	}
 	db.checkFlash()
 	return db, nil
+}
+
+// guarded runs f and turns a panic of it into an error. The files are
+// read in goroutines of their own, where no caller could catch one: it
+// would end the program.
+func guarded(f func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("the file could not be read (an error of the library): %v", r)
+		}
+	}()
+	return f()
 }
 
 // parseFile reads one ODX file and collects its IDs.
@@ -346,12 +361,10 @@ func (db *Database) Target(link *Element) *Element {
 	return target
 }
 
-// elsewhere finds the target of a link that names no file in the other
-// files, if exactly one has an element with the ID.
+// elsewhere finds the target of a link that names no file (target
+// gave neither a target nor a reason) in the other files, if exactly
+// one has an element with the ID.
 func (db *Database) elsewhere(link *Element) (*Element, *File) {
-	if link.Attr("DOCREF") != "" || link.Attr("DOCTYPE") != "" {
-		return nil, nil
-	}
 	if holders := db.ids[link.Attr("ID-REF")]; len(holders) == 1 {
 		return holders[0].ids[link.Attr("ID-REF")], holders[0]
 	}

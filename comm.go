@@ -115,6 +115,9 @@ type Param struct {
 	// DYNAMIC, TABLE-KEY, TABLE-STRUCT or TABLE-ENTRY.
 	Type string
 	view *Layer
+	// plan is what decoding needs of the parameter, worked out once; nil
+	// for a parameter that was not made for decoding
+	plan *paramPlan
 }
 
 // Semantic returns what the parameter is for, as the file classifies

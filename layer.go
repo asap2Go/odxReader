@@ -1,6 +1,9 @@
 package odxReader
 
-import "sort"
+import (
+	"sort"
+	"sync"
+)
 
 // layerKinds are the kinds of diagnostic layer, by the name of their
 // element.
@@ -26,6 +29,9 @@ type Layer struct {
 	visible map[Class][]Object
 	byName  map[Class]map[string]int // index into visible
 	state   int                      // of the calculation of visible: 0 not started, 1 running, 2 done
+	// the parameters of messages and structures as this layer sees them,
+	// made ready for decoding, by the element that holds them
+	lists sync.Map
 }
 
 // parent is a layer another one inherits from, and what is left out.

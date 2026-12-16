@@ -221,9 +221,11 @@ type decoder struct {
 	lengths  map[*Element]int      // LENGTH-KEY: the length in bits
 	rows     map[*Element]*Element // TABLE-KEY: the row its key chose, nil if no row has the key
 	rowNames map[string]*Element   // the same by the SHORT-NAME of the TABLE-KEY
-	values   map[string]*Decoded   // the last value under every SHORT-NAME
+	seen     []*Decoded            // the parameters with one value, in the order they were read
 	depth    int
 	nodes    int
+	spare    []Decoded // memory for decoded parameters, see node
+	batch    int
 }
 
 // Decode takes a message apart: pdu are its bytes, from the first byte
@@ -278,12 +280,13 @@ func (c *DiagComm) DecodeResponse(pdu, request []byte) (*Decoding, error) {
 		return nil, fmt.Errorf("%s has no responses", c.ShortName)
 	}
 	var loose *Decoding
-	var reasons []string
 	for _, m := range candidates {
+		if m.differs(pdu) {
+			continue // the full reading would say the same, with more work
+		}
 		decoding, err := m.Decode(pdu, request)
 		switch {
 		case err != nil:
-			reasons = append(reasons, m.ShortName+": "+err.Error())
 		case len(decoding.Rest) == 0:
 			return decoding, nil
 		case loose == nil:
@@ -293,7 +296,39 @@ func (c *DiagComm) DecodeResponse(pdu, request []byte) (*Decoding, error) {
 	if loose != nil {
 		return loose, nil
 	}
+	// no response fits: each of them says why
+	var reasons []string
+	for _, m := range candidates {
+		if _, err := m.Decode(pdu, request); err != nil {
+			reasons = append(reasons, m.ShortName+": "+err.Error())
+		}
+	}
 	return nil, fmt.Errorf("the message is no response of %s (%s)", c.ShortName, strings.Join(reasons, "; "))
+}
+
+// differs reports whether a message can be told at once not to be of
+// this kind: one of its parameters with a fixed value at a fixed place
+// holds another value. The full reading finds the same, after it has
+// read everything before that parameter.
+func (m *Message) differs(pdu []byte) bool {
+	for _, p := range m.view.params(m.Element) {
+		plan := p.plan
+		if plan.coded == nil || !plan.hasPos || plan.coded.kind != standardLength || len(plan.wanted) == 0 {
+			continue
+		}
+		v, _, _, err := plan.coded.extract(pdu, plan.pos, plan.bit, 0)
+		if err != nil {
+			continue
+		}
+		same := false
+		for i := range plan.wanted {
+			same = same || equal(plan.wanted[i], v)
+		}
+		if !same {
+			return true
+		}
+	}
+	return false
 }
 
 // members reads the parameters an element holds (a message, a
@@ -306,12 +341,17 @@ func (d *decoder) members(holder *Element, base, cursor int, out *[]*Decoded) (e
 	if cursor > end {
 		end = cursor
 	}
-	for _, p := range d.db.params(holder, d.view) {
+	list := d.view.params(holder)
+	if *out == nil && len(list) > 0 {
+		*out = make([]*Decoded, 0, len(list))
+	}
+	for _, p := range list {
 		pos := cursor
-		if at, given := p.BytePosition(); given {
-			pos = base + at
+		if p.plan.hasPos {
+			pos = base + p.plan.pos
 		}
-		node := &Decoded{Name: p.ShortName, Param: p, BytePosition: pos, BitPosition: p.BitPosition(), end: pos}
+		node := d.node()
+		node.Name, node.Param, node.BytePosition, node.BitPosition, node.end = p.ShortName, p, pos, p.plan.bit, pos
 		*out = append(*out, node)
 		if err := d.param(p, node); err != nil {
 			return end, cursor, within("parameter "+p.ShortName, err)
@@ -331,29 +371,20 @@ func (d *decoder) param(p *Param, node *Decoded) error {
 	e := p.Element
 	switch p.Type {
 	case "CODED-CONST", "NRC-CONST":
-		coded, err := d.db.codedType(e.Child("DIAG-CODED-TYPE"))
-		if err != nil {
-			return fmt.Errorf("DIAG-CODED-TYPE: %v", err)
+		if p.plan.codedErr != nil {
+			return fmt.Errorf("DIAG-CODED-TYPE: %v", p.plan.codedErr)
 		}
-		if err := d.extract(coded, node); err != nil {
+		if err := d.extract(p.plan.coded, node); err != nil {
 			return err
 		}
 		node.Value = node.Internal
-		wanted := []*Element{e.Child("CODED-VALUE")}
-		if p.Type == "NRC-CONST" {
-			wanted = e.Child("CODED-VALUES").All("CODED-VALUE")
-		}
-		var texts []string
-		for _, w := range wanted {
-			if w == nil {
-				continue
-			}
-			if want, err := readValue(w.Text, internalType(coded.base)); err == nil && equal(want, node.Internal) {
+		for i := range p.plan.wanted {
+			if equal(p.plan.wanted[i], node.Internal) {
+				d.seen = append(d.seen, node)
 				return nil
 			}
-			texts = append(texts, w.Text)
 		}
-		return &MismatchError{Param: p.ShortName, Want: strings.Join(texts, " or "), Got: node.Internal.String()}
+		return &MismatchError{Param: p.ShortName, Want: p.plan.wantedText, Got: node.Internal.String()}
 	case "RESERVED":
 		n, ok := number(e.Child("BIT-LENGTH"))
 		if !ok {
@@ -399,11 +430,16 @@ func (d *decoder) param(p *Param, node *Decoded) error {
 		node.BitLength, node.end = 8*len(rest), len(d.pdu)
 		node.Problem = "the data was defined at run time (DYNAMIC); the file does not describe it"
 	case "VALUE", "PHYS-CONST", "SYSTEM", "LENGTH-KEY":
-		o, ok := p.DOP()
-		if !ok {
+		var err error
+		switch {
+		case p.plan.dop == nil:
 			return errors.New("its data object is not found")
+		case p.plan.object != nil:
+			err = d.simpleObject(p.plan.object, node)
+		default:
+			err = d.object(p.plan.dop, node)
 		}
-		if err := d.object(o.Element, node); err != nil {
+		if err != nil {
 			return err
 		}
 		switch p.Type {
@@ -458,10 +494,33 @@ func (d *decoder) param(p *Param, node *Decoded) error {
 		return fmt.Errorf("the kind %q of parameter is not known", p.Type)
 	}
 	if node.Kind == Single && p.Type != "RESERVED" {
-		if d.values == nil {
-			d.values = map[string]*Decoded{}
+		d.seen = append(d.seen, node)
+	}
+	return nil
+}
+
+// node returns a new decoded parameter. Memory for them is taken for
+// several at once, more with every time, since a message has few
+// parameters or very many.
+func (d *decoder) node() *Decoded {
+	if len(d.spare) == 0 {
+		if d.batch < 62 { // 62 of them stay below the size of a large object
+			d.batch = 2*d.batch + 2
 		}
-		d.values[p.ShortName] = node
+		d.spare = make([]Decoded, d.batch)
+	}
+	n := &d.spare[0]
+	d.spare = d.spare[1:]
+	return n
+}
+
+// value returns the last parameter with one value that was read under
+// a SHORT-NAME, nil if there is none.
+func (d *decoder) value(name string) *Decoded {
+	for i := len(d.seen) - 1; i >= 0; i-- {
+		if d.seen[i].Name == name {
+			return d.seen[i]
+		}
 	}
 	return nil
 }
@@ -527,6 +586,11 @@ func (d *decoder) simple(e *Element, node *Decoded) error {
 	if err != nil {
 		return err
 	}
+	return d.simpleObject(o, node)
+}
+
+// simpleObject reads a value with a simple data object that is ready.
+func (d *decoder) simpleObject(o *DataObject, node *Decoded) error {
 	if err := d.extract(o.coded, node); err != nil {
 		return err
 	}
@@ -583,7 +647,8 @@ func (d *decoder) field(e *Element, node *Decoded) error {
 		if at > len(d.pdu) {
 			return at, errShort
 		}
-		child := &Decoded{BytePosition: at, end: at}
+		child := d.node()
+		child.BytePosition, child.end = at, at
 		node.Children = append(node.Children, child)
 		if err := d.object(item, child); err != nil {
 			return child.end, within(fmt.Sprintf("item %d", len(node.Children)), err)
@@ -726,7 +791,7 @@ func (d *decoder) environment(e *Element, node *Decoded) error {
 		name = path[strings.LastIndexByte(path, '.')+1:]
 	}
 	code, known := 0.0, false
-	if key := d.values[name]; key != nil {
+	if key := d.value(name); key != nil {
 		code, known = key.Value.Number()
 	}
 	var all, own *Element
@@ -856,10 +921,7 @@ func (d *decoder) tableKey(p *Param, node *Decoded) error {
 		d.rows, d.rowNames = map[*Element]*Element{}, map[string]*Element{}
 	}
 	d.rows[p.Element], d.rowNames[p.ShortName] = row, row
-	if d.values == nil {
-		d.values = map[string]*Decoded{}
-	}
-	d.values[p.ShortName] = node
+	d.seen = append(d.seen, node)
 	return nil
 }
 
@@ -878,18 +940,65 @@ func (d *decoder) row(row *Element, node *Decoded) error {
 
 // params returns the parameters an element holds as a layer sees them,
 // made once for every element and layer.
-func (db *Database) params(holder *Element, view *Layer) []*Param {
-	k := paramsKey{holder, view}
-	if list, ok := db.ready.Load(k); ok {
+func (l *Layer) params(holder *Element) []*Param {
+	if list, ok := l.lists.Load(holder); ok {
 		return list.([]*Param)
 	}
-	list, _ := db.ready.LoadOrStore(k, params(holder, view))
+	made := params(holder, l)
+	for _, p := range made {
+		p.plan = l.plan(p)
+	}
+	list, _ := l.lists.LoadOrStore(holder, made)
 	return list.([]*Param)
 }
 
-// paramsKey is the key under which the database keeps a list of
-// parameters.
-type paramsKey struct {
-	holder *Element
-	view   *Layer
+// paramPlan is what a parameter says in a form that needs no more
+// reading of the file: where it lies, and what reads its value.
+type paramPlan struct {
+	pos    int
+	hasPos bool
+	bit    int
+	// the data object the layer sees for the parameter, nil if it has
+	// none or it is not found; made ready, if it is a simple one
+	dop       *Element
+	object    *DataObject
+	objectErr error
+	// a parameter with a fixed value: its coded type, the values it may
+	// have, and how the file writes them
+	coded      *codedType
+	codedErr   error
+	wanted     []Value
+	wantedText string
+}
+
+// plan works out the plan of a parameter.
+func (l *Layer) plan(p *Param) *paramPlan {
+	plan := &paramPlan{bit: p.BitPosition()}
+	plan.pos, plan.hasPos = p.BytePosition()
+	if o, ok := p.DOP(); ok {
+		if plan.dop = o.Element; isSimple(o.Element) {
+			plan.object, plan.objectErr = l.db.dataObject(o.Element)
+		}
+	}
+	if p.Type == "CODED-CONST" || p.Type == "NRC-CONST" {
+		plan.coded, plan.codedErr = l.db.codedType(p.Element.Child("DIAG-CODED-TYPE"))
+		texts := []*Element{p.Element.Child("CODED-VALUE")}
+		if p.Type == "NRC-CONST" {
+			texts = p.Element.Child("CODED-VALUES").All("CODED-VALUE")
+		}
+		var written []string
+		for _, text := range texts {
+			if text == nil {
+				continue
+			}
+			written = append(written, text.Text)
+			if plan.codedErr == nil {
+				if want, err := readValue(text.Text, internalType(plan.coded.base)); err == nil {
+					plan.wanted = append(plan.wanted, want)
+				}
+			}
+		}
+		plan.wantedText = strings.Join(written, " or ")
+	}
+	return plan
 }

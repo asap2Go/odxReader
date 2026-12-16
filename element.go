@@ -164,6 +164,16 @@ func parseElements(data []byte) (*Element, error) {
 	if err != nil {
 		return nil, err
 	}
+	if root, ok := fastParse(data); ok {
+		return root, nil
+	}
+	return slowParse(data)
+}
+
+// slowParse reads a document with the XML decoder of the standard
+// library: every document that fastParse does not read, and with it
+// every document that is refused.
+func slowParse(data []byte) (*Element, error) {
 	d := xml.NewDecoder(bytes.NewReader(data))
 	d.CharsetReader = charsetReader
 	var root, cur *Element

@@ -13,6 +13,7 @@ became a library of its own, because it shares no code with the reader for A2L a
 - [How the data is resolved](#how-the-data-is-resolved)
 - [Decoding and encoding](#decoding-and-encoding)
 - [Flash data](#flash-data)
+- [Speed](#speed)
 - [Scope](#scope)
 - [Tests](#tests)
 - [Repository layout](#repository-layout)
@@ -190,6 +191,26 @@ The library reads and cuts the data. It does not calculate the checksums of a se
 algorithm is a name that only the flash job knows), does not decrypt or decompress, and talks
 to no ECU.
 
+## Speed
+Files are read by a reader of their own for the plain shape nearly all XML of this kind has
+(`fastxml.go`). Whatever it does not know for certain it hands to the decoder of the standard
+library, which reads the file instead and words the errors; tests and a fuzz target hold the two
+to the same result. What a service needs for a message (its parameters, their data objects,
+coded types and fixed values) is prepared once and kept.
+
+Measured with `go test -bench . -benchtime=1s` on two cores of a cloud machine, the median of
+three runs in turns with the version before:
+
+| | before | now |
+|---|---|---|
+| read a file of 10 MB (200 base variants) | 522 ms, 20 MB/s | 122 ms, 85 MB/s |
+| decode a response with 15 parameters | 9.2 µs, 33 allocations | 6.8 µs, 17 allocations |
+| decode a response with 50 trouble codes | 140 µs, 624 allocations | 92 µs, 134 allocations |
+| decode a negative response | 3.4 µs, 34 allocations | 2.5 µs, 15 allocations |
+| encode a request with 11 parameters | 11.6 µs, 72 allocations | 3.3 µs, 7 allocations |
+
+The benchmarks are in `bench_test.go`; the numbers of another machine differ.
+
 ## Scope
 Not done yet:
 - the matching of ECU variants
@@ -207,15 +228,35 @@ Not done yet:
   (`coded_test.go`), conversions (`compu_test.go`) and messages (`decode_test.go`).
 - The flash part has files of its own there (`FL_Demo.odx-f` with its two data files and
   `BV_Flash.odx-d`) and constructed cases for every rule and every refusal (`flash_test.go`).
-- Fuzzing, one target at a time: `go test -run '^$' -fuzz='^FuzzRead$' -fuzztime=10m`. Targets:
-  `FuzzRead` (any text as an ODX file), `FuzzSegments` (flash data written from records with
-  right checksums gives exactly the bytes a filter lets pass), `FuzzFlashData` (any text as
-  flash data in every format).
+- Limits and refusals of conversions, fields, tables, flash descriptions and archives that
+  cannot be read have constructed cases of their own (`edges_test.go`, `value_test.go`). The
+  tests reach 99.9 % of the statements (`go test -cover`); what is left are two checks against
+  files of more than 1 GiB.
+- The fast reader is held against the decoder of the standard library with the test files and a
+  list of shapes it reads or hands over (`fastxml_test.go`).
+- Files are read in goroutines of their own. A panic there could not be caught by the program
+  that uses the library, so it is returned as the error of that file.
+- Fuzzing, one target at a time: `go test -run '^$' -fuzz='^FuzzRead$' -fuzztime=10m`. No input
+  may end the program, and what is read has to hold together:
+  - `FuzzRead`: any text as an ODX file; what is read is asked for its layers, services and
+    decodings.
+  - `FuzzFastReader`: any text gives the same tree and the same refusal with the fast reader as
+    with the decoder of the standard library.
+  - `FuzzDecode`: any bytes as every message of the test file; what is read and written again
+    gives the same values.
+  - `FuzzDescription`: any description of a parameter with any message.
+  - `FuzzCodedType`: any coded type takes a value out of any bytes; what is read can be
+    written, and what was written is read as the same value.
+  - `FuzzCompuMethod`: any conversion with any value, in both directions.
+  - `FuzzSegments`: flash data written from records with right checksums gives exactly the
+    bytes a filter lets pass.
+  - `FuzzFlashData`: any text as flash data in every format.
 
 ## Repository layout
 ```
 doc.go         the package and which file holds what
-element.go     the tree of elements and the XML reader
+element.go     the tree of elements, and reading a file with the decoder of the standard library
+fastxml.go     the reader for the plain shape of XML that nearly every file has
 database.go    reading files and archives, links
 layer.go       diagnostic layers and what they inherit
 comm.go        services, messages, parameters

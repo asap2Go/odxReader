@@ -21,7 +21,8 @@
 // may be used from several goroutines; what decoding makes ready of a
 // data object is kept for the next message.
 //
-//   - element.go   the tree of elements and the XML reader
+//   - element.go   the tree of elements and the XML reader of the standard library
+//   - fastxml.go   the fast XML reader for the plain shape of nearly every file
 //   - database.go  reading files and archives, links
 //   - layer.go     diagnostic layers and what they inherit
 //   - comm.go      services, messages, parameters
