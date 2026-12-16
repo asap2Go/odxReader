@@ -1,0 +1,38 @@
+name: Codacy Coverage Report
+
+# Measures how much of the code the tests run, shows the figure in the
+# summary of the run and sends the report to Codacy, which draws the
+# coverage badge of the README from it.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # Empty until the repository is added to Codacy and has the secret,
+      # and for pull requests from forks: the report is not sent then.
+      CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version: stable
+
+    - name: Create Coverage File
+      run: go test -race -covermode atomic -coverprofile=covprofile ./...
+
+    - name: Show Coverage
+      run: |
+        total=$(go tool cover -func=covprofile | tail -1 | awk '{print $NF}')
+        echo "Statements the tests run: $total" | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Send Coverage Codacy
+      if: env.CODACY_PROJECT_TOKEN != ''
+      run: bash <(curl -Ls https://coverage.codacy.com/get.sh) report --force-coverage-parser go -r covprofile
