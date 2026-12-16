@@ -134,7 +134,8 @@ fmt.Println(voltage.Value.Float, voltage.Unit, voltage.Internal.Int) // 12.5 V 1
   text, bytes, a map for a structure, a slice of maps for the items of a field. Parameters that
   are left out get the default of the file, fixed values need none, a `LENGTH-KEY` is filled in,
   and the key of a table is given as the key or as the name of its row. `Decoding.Values`
-  returns a message in this form.
+  returns a message in this form; a parameter that had no physical value is not among them, so
+  written again it gets the default of the file.
 - **Single values.** `Layer.DataObject` and `Param.DataObject` give a simple data object:
   `ToPhysical`, `ToInternal`, `Unit`, `Texts` (the choices of a text table), `DTCs`, `Format`.
 
@@ -148,6 +149,8 @@ How the standard is read where it leaves room:
 - Whole numbers have up to 64 bits, although the standard gives `A_INT32` and `A_UINT32` 32:
   files have longer ones under these names. An unsigned number from 2^63 on has a `Problem`.
 - `COMPUCODE` (a conversion by a program) is not run; such a value has a `Problem`.
+- A number in decimal digits (`BCD-P`, `BCD-UP`) whose length is no multiple of a digit has a
+  last digit of fewer bits; it is read and written as long as the digit fits into them.
 - Bytes at the end of a message that no parameter covers are no error; they are in
   `Decoding.Rest`, and `DecodeResponse` prefers a response without them.
 - A `DYNAMIC` parameter (data defined at run time) gives the rest of the message as bytes.
@@ -242,11 +245,13 @@ Not done yet:
     decodings.
   - `FuzzFastReader`: any text gives the same tree and the same refusal with the fast reader as
     with the decoder of the standard library.
-  - `FuzzDecode`: any bytes as every message of the test file; what is read and written again
-    gives the same values.
+  - `FuzzDecode`: any bytes as every message of the test file; what is read with a physical
+    value for every parameter gives, written and read again, the same values. (A parameter
+    without one is not among the values, and the default of the file is written for it.)
   - `FuzzDescription`: any description of a parameter with any message.
   - `FuzzCodedType`: any coded type takes a value out of any bytes; what is read can be
-    written, and what was written is read as the same value.
+    written, and what was written is read as the same value. (It found that a number in decimal
+    digits whose last digit has fewer than four bits was read and could not be written.)
   - `FuzzCompuMethod`: any conversion with any value, in both directions.
   - `FuzzSegments`: flash data written from records with right checksums gives exactly the
     bytes a filter lets pass.

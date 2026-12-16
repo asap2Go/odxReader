@@ -46,7 +46,9 @@ type lengthSlot struct {
 // the row. A name in values that is no parameter is an error.
 //
 // What Decoding.Values returns for a message gives the bytes of the
-// message again.
+// message again, as long as every parameter of it had a physical
+// value: one that had none (Decoded.Problem) is not among the values
+// and is written like one that is left out.
 func (m *Message) Encode(values map[string]interface{}) ([]byte, error) {
 	e := &encoder{view: m.view, db: m.view.db}
 	if _, _, err := e.members(m.Element, 0, values); err != nil {

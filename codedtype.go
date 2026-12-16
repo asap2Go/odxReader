@@ -433,10 +433,13 @@ func (c *codedType) encodeNumber(v Value, n int) (uint64, error) {
 			var raw uint64
 			rest := uint64(v.Int)
 			for shift := 0; rest != 0; shift += width {
-				if shift+width > n {
+				// the last digit may have fewer bits than the others, as
+				// long as it fits into them: that is how it is read too
+				digit := rest % 10
+				if shift >= n || (shift+width > n && digit>>uint(n-shift) != 0) {
 					return 0, tooLong()
 				}
-				raw |= rest % 10 << uint(shift)
+				raw |= digit << uint(shift)
 				rest /= 10
 			}
 			return raw, nil

@@ -279,10 +279,21 @@ func askDecode(db *Database, pdu []byte) {
 	}
 }
 
+// complete reports whether every parameter that was read has its
+// physical value: none has a Problem instead.
+func complete(list []*Decoded) bool {
+	for _, d := range list {
+		if d.Problem != "" || !complete(d.Children) {
+			return false
+		}
+	}
+	return true
+}
+
 // FuzzDecode reads any bytes as every message of the test ECU: a
 // message is read or refused, and never stops the program. The values
-// of a message that was read give, written and read again, the same
-// values.
+// of a message that was read with a physical value for every parameter
+// give, written and read again, the same values.
 func FuzzDecode(f *testing.F) {
 	db, err := ReadFiles(decodeFile)
 	if err != nil {
@@ -317,8 +328,11 @@ func FuzzDecode(f *testing.F) {
 			}
 			values := d.Values()
 			written, err := m.Encode(values)
-			if err != nil {
-				continue // values without a way back: a text for many numbers, a multiplexer
+			if err != nil || !complete(d.Params) {
+				// values without a way back (a text for many numbers, a
+				// multiplexer), or a parameter without a value, for which
+				// the default of the file is written
+				continue
 			}
 			again, err := m.Decode(written, nil)
 			if err != nil {

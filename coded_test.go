@@ -109,6 +109,8 @@ func TestExtractAndPack(t *testing.T) {
 		{minMax("A_BYTEFIELD", "END-OF-PDU", 0, -1), "01", 1, 0, 0, "", 1, false},
 		{standard("A_UINT32", 16, `BASE-TYPE-ENCODING="BCD-P"`), "20 24", 0, 0, 0, "2024", 2, false},
 		{standard("A_UINT32", 16, `BASE-TYPE-ENCODING="BCD-UP"`), "02 07", 0, 0, 0, "27", 2, false},
+		// a last digit of two bits: read, and written again, while it fits
+		{standard("A_UINT32", 10, `BASE-TYPE-ENCODING="BCD-P"`), "02 30", 0, 0, 0, "230", 2, false},
 		{standard("A_UINT32", 16, `<BIT-MASK>0FF0</BIT-MASK>`), "AB CD", 0, 0, 0, "3008", 2, false},
 		{standard("A_UINT32", 16, `CONDENSED="true"`, `<BIT-MASK>0F0F</BIT-MASK>`), "A5 C3", 0, 0, 0, "83", 2, false},
 		{standard("A_INT32", 8, `CONDENSED="true"`, `<BIT-MASK>F0</BIT-MASK>`), "F7", 0, 0, 0, "-1", 1, false},
@@ -344,6 +346,8 @@ func TestExtractAndPackErrors(t *testing.T) {
 		{standard("A_INT32", 8, `BASE-TYPE-ENCODING="SM"`), Int32Value(-128), 0},
 		{standard("A_INT32", 8, `BASE-TYPE-ENCODING="1C"`), Int32Value(-128), 0},
 		{standard("A_UINT32", 8, `BASE-TYPE-ENCODING="BCD-P"`), UInt32Value(100), 0},
+		{standard("A_UINT32", 10, `BASE-TYPE-ENCODING="BCD-P"`), UInt32Value(430), 0},
+		{standard("A_UINT32", 8, `BASE-TYPE-ENCODING="BCD-P"`), UInt32Value(1000), 0},
 		{standard("A_UINT32", 16, `CONDENSED="true"`, `<BIT-MASK>0F0F</BIT-MASK>`), UInt32Value(256), 0},
 		{standard("A_BYTEFIELD", 16), BytesValue([]byte{1}), 0},
 		{standard("A_BYTEFIELD", 16), TextValue("0102"), 0},
